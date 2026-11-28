@@ -3,6 +3,37 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## Session: 2026-11-27 (Advertising request endpoint, branch `payment-feature`)
+
+**What was done:**
+- PR #20 and PR #19 are merged; `main` = `origin/main` (`869925f`).
+- New public endpoint `POST /api/v1/anuncio/solicitud` (package `Anuncio`: DTO, response, service, controller). Validates with `InvalidDataException` (400). Finds Empresa by email and updates contact fields, or creates it. Creates the Lugar (`tipo` from request, default `Indefinido`; photos in `url_files`). Runs in one transaction.
+- `Empresa` gained `logoUrl`, `contactoNombre`, `telefono`, `sitioWeb`. Added `database/migrations/V2__add_empresa_contact_fields.sql` and updated `schema_backup.sql`.
+- Removed `/registrarLugar` (`RegistroLugarController`, `RegistroLugarDTO`, `RegistroLugarMapper` and its integration test), with user approval.
+- Tests: `SolicitudAnuncioServiceTest` (7 pass locally), `SolicitudAnuncioControllerIntegrationTest` (2 tests, not run locally: Docker unavailable).
+
+- With user approval, applied V2 to SmartBussingREBUILD (`rbbjolrpjyfgnwrhhqmx`) through JDBC with the `.env` credentials (no Supabase MCP in session). Verified: `empresa` now has `logo_url`, `contacto_nombre`, `telefono`, `sitio_web`; the 1 existing row is untouched. Not recorded in Supabase's migration history (applied as plain SQL).
+
+- Designed the Stripe flow (not implemented): one independent `Contrato` per `Lugar` with `estado` (`PENDIENTE_PAGO`/`ACTIVO`/`CANCELADO`). Fixed plans live in code, paid with one-time Stripe Checkout and activated only by a signed webhook. Expiry is computed (`fecha_fin > now()`). Verified read-only: `contrato` and `lugar` are both empty in Supabase.
+- Resend emails: added `com.resend:resend-java:4.32.0`. `SolicitudAnuncioService` publishes `SolicitudAnuncioRegistrada` after both saves. `Email/AnuncioEmailService` (`@TransactionalEventListener(AFTER_COMMIT)`) sends `user_confirm` + `payment_requested` to the company and `sb_team` to `RESEND_TEAM_EMAIL`, in one batch call with an idempotency key `solicitud-anuncio/{lugarId}`. Failures are logged (`event_type=email_send_failed`) and never fail the 201.
+  - Variables: `SOLICITUD_ID`, `EMPRESA_NOMBRE`, `EMPRESA_EMAIL`, `CONTACTO_NOMBRE`, `EMPRESA_TELEFONO`, `LUGAR_NOMBRE`, `LUGAR_TIPO`, `LUGAR_DIRECCION` (nulls → "").
+  - The SDK throws on a blank API key, so the client is only built when `RESEND_API_KEY` is set; blank = disabled (tests/CI).
+  - Smoke-tested the SDK against a local fake server on the app classpath (Spring downgrades its Jackson to 2.18.3 and Kotlin stdlib to 1.9.25): works, body matches Resend's documented shape, no `subject` sent.
+  - Added a gitleaks rule `resend-api-key`.
+  - Fixed SpotBugs `EI_EXPOSE_REP` in `SolicitudAnuncioDTO.LugarData` (immutable copy of `url_fotos`); it would have failed `mvn verify` in CI.
+- Tests: `AnuncioEmailServiceTest` (6) + `SolicitudAnuncioServiceTest` (8) pass; `mvn -DskipTests verify` clean.
+
+**In progress / blockers:**
+- Integration tests not run yet (Docker unavailable locally); CI will run them on push.
+- Resend side (user): create and publish templates `user_confirm`, `sb_team`, `payment_requested` with the 8 variables and a default subject each; verify a sending domain; set `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_TEAM_EMAIL`.
+
+**Next steps by priority:**
+1. Commit and push `payment-feature`, then check CI.
+2. Send one real request with a test key and confirm the 3 emails in the Resend dashboard.
+3. Implement the Stripe plan (V3 contrato migration, plans enum, Checkout, webhook) and add `CHECKOUT_URL` to `payment_requested`.
+2. Point the web dashboard (`smart-bussing`) at `/anuncio/solicitud` if it used `/registrarLugar`; update the README line about `/registrarLugar`.
+3. Payment and contract generation for approved requests.
+
 ## Session: 2026-11-15 (Branch cleanup, DataFog merge, PR #20 CI diagnosis)
 
 **What was done:**

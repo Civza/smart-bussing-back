@@ -36,6 +36,33 @@ docker compose -f docker-compose-test.yml up -d
 docker compose -f docker-compose-test.yml down
 ```
 
+### Sending email with Resend templates
+**When to use:** any transactional email. Template bodies are designed and published in the Resend dashboard; the backend only sends the alias + variables. Reference: `Email/AnuncioEmailService.java`.
+
+```java
+// Publish a domain event inside the @Transactional service...
+eventPublisher.publishEvent(new SolicitudAnuncioRegistrada(...));
+
+// ...and send only after commit.
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+public void onSolicitudRegistrada(SolicitudAnuncioRegistrada s) {
+    CreateEmailOptions correo = CreateEmailOptions.builder()
+            .from(from).to(s.empresaEmail())
+            .template(Template.builder().id(EmailTemplate.USER_CONFIRM.alias()).variables(vars).build())
+            .build();
+    resend.batch().send(List.of(correo), RequestOptions.builder()
+            .setIdempotencyKey("solicitud-anuncio/" + s.lugarId()).build());
+}
+```
+
+**Gotchas:**
+- Only **published** templates can be sent; `template.id` accepts the id or the alias.
+- Never send `html`/`text` with a template (validation error). `subject`/`from` fall back to the template defaults.
+- Every template variable without a fallback must be sent, or the email is rejected: send `""` for nulls. Keys are `[A-Za-z0-9_]`, max 50 chars; `EMAIL`, `FIRST_NAME`, `LAST_NAME`, `UNSUBSCRIBE_URL` are reserved.
+- `Resend.builder().build()` throws on a blank key, so build the client only when `RESEND_API_KEY` is set.
+- Rate limit is 10 req/s per team: prefer one `batch()` call (max 100 emails) over several sends.
+- An email failure must never fail the request: log with MDC `event_type=email_send_failed` and continue.
+
 ## Frontend (React + Vite)
 
 ### Types (TypeScript)

@@ -8,6 +8,13 @@ description = "Deteccion de Mapbox Secret Token (sk.*)"
 regex = '''sk\.[0-9a-zA-Z_-]{40,}'''
 keywords = ["mapbox", "sk."]
 
+# Detectar API keys de Resend (re_*)
+[[rules]]
+id = "resend-api-key"
+description = "Deteccion de Resend API Key (re_*)"
+regex = '''\bre_[0-9a-zA-Z_]{20,}'''
+keywords = ["re_"]
+
 # 2. Si deseas auditar tokens publicos reales pero ignorar mocks de test
 [[rules]]
 id = "mapbox-public-token-audit"

@@ -140,7 +140,11 @@ CREATE TABLE public.empresa (
     email character varying(255),
     metodo_pago character varying(255),
     name character varying(255),
-    pais character varying(255)
+    pais character varying(255),
+    logo_url character varying(255),
+    contacto_nombre character varying(255),
+    telefono character varying(255),
+    sitio_web character varying(255)
 );
 
 

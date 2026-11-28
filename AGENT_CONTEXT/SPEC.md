@@ -42,6 +42,11 @@ design decisions for **Smart Bussing API**.
 - [ ] Real-time bus telemetry ingestion (MQTT / WebSockets).
 - [ ] Push notification service for transit alerts.
 
+### Phase 4: Advertising
+- [x] Public advertising request endpoint (`POST /api/v1/anuncio/solicitud`) that registers Empresa contact data + logo and the advertised Lugar with photo links. Replaces `/registrarLugar`.
+- [x] Resend notification emails after a request is stored (templates hosted in Resend: `user_confirm` and `payment_requested` → company email, `sb_team` → `RESEND_TEAM_EMAIL`). Env: `RESEND_API_KEY` (blank = disabled), `RESEND_FROM`, `RESEND_TEAM_EMAIL`.
+- [ ] Payment processing and contract (`Contrato`) generation for approved requests (Stripe Checkout, one-time payment per fixed plan; one independent contract per Lugar).
+
 ## API Endpoints Summary (`/api/v1`)
 | Method | Endpoint | Description |
 |---|---|---|
@@ -55,6 +60,10 @@ design decisions for **Smart Bussing API**.
 | POST | `/user` | Registers a new user |
 | GET | `/reporteRuta` | Retrieves citizen reports and comments per route |
 | POST | `/reporteRuta/{id_ruta}` | Creates a new incident report |
+| POST | `/anuncio/solicitud` | Public: submits an advertising request (Empresa contact + logo, Lugar + photo URLs) |
+
+### Data model note
+- `empresa` gained nullable `logo_url`, `contacto_nombre`, `telefono`, `sitio_web` (migration `V2__add_empresa_contact_fields.sql`).
 
 ## Testing
 - Unit and integration tests with JUnit 5, Mockito, and Spring Boot Test (`mvn test`).
