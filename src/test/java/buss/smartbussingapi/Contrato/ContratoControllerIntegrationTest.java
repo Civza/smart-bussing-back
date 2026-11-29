@@ -1,4 +1,4 @@
-package buss.smartbussingapi.DTOs;
+package buss.smartbussingapi.Contrato;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,32 +11,30 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// Stripe keys are never set in tests, so these cover the guards in front of the payment flow.
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
-public class RegistroLugarControllerIntegrationTest {
+public class ContratoControllerIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
 
     @Test
-    void shouldRegistrarLugarAnonymouslyAndReturn200() throws Exception {
-        String jsonBody = """
-                {
-                    "nombreEmpresa": "Empresa Test",
-                    "correo_empresa": "empresa@test.com",
-                    "nombreLugar": "Sede Central",
-                    "descripcion": "Sede principal",
-                    "telefono": "12345678",
-                    "tipo": "Restaurante"
-                }
-                """;
+    void shouldReturn403WhenApprovingWithoutAdmin() throws Exception {
+        mockMvc.perform(post("/api/v1/contrato/1/aprobar"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.info").value("Forbidden"));
+    }
 
-        mockMvc.perform(post("/api/v1/registrarLugar")
+    @Test
+    void shouldReturn503FromWebhookWhenStripeIsNotConfigured() throws Exception {
+        mockMvc.perform(post("/api/v1/stripe/webhook")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonBody))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.info").value("Lugar y empresa registrados exitosamente"))
-                .andExpect(jsonPath("$.response.nombreEmpresa").value("Empresa Test"));
+                        .header("Stripe-Signature", "t=1,v1=abc")
+                        .content("{\"id\":\"evt_1\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").exists());
     }
 }

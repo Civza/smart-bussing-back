@@ -43,6 +43,20 @@ public class Empresa {
 
     private String email;
 
+    @Column(name = "logo_url")
+    @JsonProperty("logo_url")
+    private String logoUrl;
+
+    @Column(name = "contacto_nombre")
+    @JsonProperty("contacto_nombre")
+    private String contactoNombre;
+
+    private String telefono;
+
+    @Column(name = "sitio_web")
+    @JsonProperty("sitio_web")
+    private String sitioWeb;
+
     @OneToMany(mappedBy = "empresa", cascade = CascadeType.ALL)
     @JsonIgnore
     private List<Lugar> lugares;

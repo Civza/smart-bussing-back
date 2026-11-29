@@ -6,6 +6,8 @@ import buss.smartbussingapi.commons.exceptions.DlpViolationException;
 import buss.smartbussingapi.commons.exceptions.InvalidCredentialsException;
 import buss.smartbussingapi.commons.exceptions.InvalidDataException;
 import buss.smartbussingapi.commons.exceptions.NotFoundException;
+import buss.smartbussingapi.commons.exceptions.PaymentProviderException;
+import buss.smartbussingapi.commons.exceptions.PaymentsUnavailableException;
 import buss.smartbussingapi.commons.exceptions.RateLimitExceededException;
 import buss.smartbussingapi.commons.exceptions.ResourceBlockedException;
 import org.slf4j.Logger;
@@ -87,6 +89,19 @@ public class GlobalControllerAdvice {
     @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
     public ApiResponse<Void> handleRateLimitExceeded(RateLimitExceededException e) {
         return new ApiResponse<>("Too Many Requests", null, e.getMessage());
+    }
+
+    @ExceptionHandler(PaymentsUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public ApiResponse<Void> handlePaymentsUnavailable(PaymentsUnavailableException e) {
+        return new ApiResponse<>("Service Unavailable", null, e.getMessage());
+    }
+
+    // Stripe's message is logged by the caller, never returned (CWE-209).
+    @ExceptionHandler(PaymentProviderException.class)
+    @ResponseStatus(HttpStatus.BAD_GATEWAY)
+    public ApiResponse<Void> handlePaymentProvider(PaymentProviderException e) {
+        return new ApiResponse<>("Bad Gateway", null, "El proveedor de pagos no respondio correctamente. Intente mas tarde.");
     }
 
     @ExceptionHandler(Exception.class)
