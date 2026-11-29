@@ -3,6 +3,27 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## Session: 2026-11-29 (Payment flow behind the new JWT security, branch `fix/payment-auth-matrix`)
+
+**What we implemented:**
+- `staging` now contains both `payment-feature` (PR #23) and `feature/auth` (PR #21). After the merge, every payment endpoint returned 401: `SecurityConfig` denies any route it doesn't list, and the payment routes weren't listed (7 integration tests failed on H2).
+- `SecurityConfig`: `POST /anuncio/solicitud` and `POST /stripe/webhook` are `permitAll` (the webhook is authenticated by the Stripe signature, not a JWT); `POST /contrato/*/aprobar` is `hasRole("ADMIN")`; removed the stale `POST /registrarLugar` rule.
+- `ContratoController.aprobar` reads the admin email from the verified token (`@AuthenticationPrincipal(expression = "claims['email']")`) instead of the `X-User-Email` header, like `RutaController`; `requireAdmin` is kept for the audit log.
+- `ContratoControllerIntegrationTest` rewritten as an access matrix with real backend tokens (`AuthTestSupport`): no token → 401, spoofed `X-User-Email` → 401, USER → 403, ADMIN → reaches the service (404 for a missing contract), webhook without JWT → reaches the signature check (503 without secrets).
+- Full suite (299 tests) passes on in-memory H2; `mvn -DskipTests verify` clean.
+
+**What is still in progress:**
+- CI on the real Postgres not run for this branch yet.
+- End-to-end Stripe test with `stripe listen` still pending.
+
+**Blockers:**
+- To approve from Postman, send `Authorization: Bearer <token>`: the dashboard's Supabase (Google) token, or the token returned by `POST /api/v1/user/login`.
+
+**Next steps by priority:**
+1. Push `fix/payment-auth-matrix`, open a PR into `staging`, check CI.
+2. Full local flow: request → approve (Bearer token) → pay → `ACTIVO` → `application_aprove`.
+3. New admin endpoints (list pending, reject, active ads) must each be added to `SecurityConfig`.
+
 
 ## Session: 2026-11-28 (Stripe payments, contract lifecycle and emails, branch `payment-feature`)
 
