@@ -62,6 +62,20 @@
             <version>1.5.2</version>
         </dependency>
 
+        <!-- Correos transaccionales con plantillas de Resend -->
+        <dependency>
+            <groupId>com.resend</groupId>
+            <artifactId>resend-java</artifactId>
+            <version>4.32.0</version>
+        </dependency>
+
+        <!-- Pagos unicos de anuncios con Stripe Checkout -->
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>34.2.0</version>
+        </dependency>
+
         <!-- Cliente HTTP para Mapbox -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

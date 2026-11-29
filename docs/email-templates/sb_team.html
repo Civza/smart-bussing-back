@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- Resend alias: sb_team | Asunto sugerido: Nueva solicitud de anuncio: {{{LUGAR_NOMBRE}}} -->
+<!-- Variables (siempre disponibles): SOLICITUD_ID, EMPRESA_NOMBRE, EMPRESA_EMAIL, LUGAR_NOMBRE, LUGAR_TIPO -->
+<!-- Reemplaza https://TU-DASHBOARD/solicitudes por la URL real del dashboard de solicitudes. -->
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nueva solicitud de anuncio – {{{LUGAR_NOMBRE}}}</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Momo+Trust+Display&family=Montserrat:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body style="margin:0;padding:0;background-color:#EEFEFF;font-family:'Montserrat',Arial,Helvetica,sans-serif;color:#4B4B4B;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEFEFF;">
+      <tr>
+        <td align="center" style="padding:32px 12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+            style="max-width:600px;background-color:#FFFFFF;border:1px solid #C3C3C3;border-radius:13px;overflow:hidden;">
+
+            <!-- Header (texto en lugar de logo: la URL del logo no está en la base de datos) -->
+            <tr>
+              <td style="background-color:#5F93A2;padding:20px 24px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="font-family:'Momo Trust Display',Arial,sans-serif;font-size:22px;color:#FFFFFF;">
+                      SmartBussing
+                    </td>
+                    <td align="right" style="font-size:12px;color:#FFFFFF;font-weight:600;letter-spacing:1px;">
+                      NUEVA SOLICITUD #{{{SOLICITUD_ID}}}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Título -->
+            <tr>
+              <td style="padding:28px 32px 4px 32px;">
+                <h1 style="margin:0;font-family:'Momo Trust Display',Arial,sans-serif;font-weight:400;font-size:26px;line-height:1.3;color:#5F93A2;">
+                  {{{LUGAR_NOMBRE}}}
+                </h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:4px 32px 24px 32px;font-size:14px;line-height:1.6;color:#4B4B4B;">
+                <strong>{{{EMPRESA_NOMBRE}}}</strong> envió una solicitud para anunciarse en SmartBussing.
+                Revisa la información completa en el dashboard y aprueba o contacta a la empresa.
+              </td>
+            </tr>
+
+            <!-- Empresa -->
+            <tr>
+              <td style="padding:0 32px;">
+                <h2 style="margin:0 0 12px 0;font-family:'Momo Trust Display',Arial,sans-serif;font-weight:400;font-size:20px;color:#5F93A2;">
+                  Empresa
+                </h2>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                  style="font-size:14px;line-height:1.5;border:1px solid #C3C3C3;border-radius:13px;">
+                  <tr>
+                    <td style="padding:10px 16px;width:40%;color:#5F93A2;font-weight:600;">Nombre</td>
+                    <td style="padding:10px 16px;">{{{EMPRESA_NOMBRE}}}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 16px;color:#5F93A2;font-weight:600;border-top:1px solid #E3F6FB;">Email</td>
+                    <td style="padding:10px 16px;border-top:1px solid #E3F6FB;">
+                      <a href="mailto:{{{EMPRESA_EMAIL}}}" style="color:#5F93A2;">{{{EMPRESA_EMAIL}}}</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Lugar -->
+            <tr>
+              <td style="padding:24px 32px 0 32px;">
+                <h2 style="margin:0 0 12px 0;font-family:'Momo Trust Display',Arial,sans-serif;font-weight:400;font-size:20px;color:#5F93A2;">
+                  Lugar
+                </h2>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                  style="font-size:14px;line-height:1.5;border:1px solid #C3C3C3;border-radius:13px;">
+                  <tr>
+                    <td style="padding:10px 16px;width:40%;color:#5F93A2;font-weight:600;">Nombre</td>
+                    <td style="padding:10px 16px;">{{{LUGAR_NOMBRE}}}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 16px;color:#5F93A2;font-weight:600;border-top:1px solid #E3F6FB;">Tipo</td>
+                    <td style="padding:10px 16px;border-top:1px solid #E3F6FB;">{{{LUGAR_TIPO}}}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 16px;color:#5F93A2;font-weight:600;border-top:1px solid #E3F6FB;">Folio</td>
+                    <td style="padding:10px 16px;border-top:1px solid #E3F6FB;">#{{{SOLICITUD_ID}}}</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- CTA principal: dashboard -->
+            <tr>
+              <td align="center" style="padding:28px 32px 8px 32px;">
+                <a href="https://TU-DASHBOARD/solicitudes" target="_blank" rel="noopener noreferrer"
+                  style="display:inline-block;background-color:#5F93A2;color:#FFFFFF;text-decoration:none;font-size:16px;font-weight:600;padding:14px 32px;border-radius:13px;">
+                  Ver en el dashboard de solicitudes
+                </a>
+              </td>
+            </tr>
+            <!-- CTA secundario: responder a la empresa -->
+            <tr>
+              <td align="center" style="padding:4px 32px 8px 32px;font-size:14px;">
+                <a href="mailto:{{{EMPRESA_EMAIL}}}?subject=SmartBussing%20-%20Tu%20solicitud%20para%20{{{LUGAR_NOMBRE}}}"
+                  style="color:#5F93A2;font-weight:600;">
+                  Responder a la empresa
+                </a>
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td align="center" style="padding:24px 32px 32px 32px;font-size:12px;line-height:1.6;color:#B3ACAC;">
+                Correo interno generado automáticamente desde el formulario de SmartBussing.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

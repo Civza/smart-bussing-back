@@ -3,6 +3,66 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## Session: 2026-11-28 (Stripe payments, contract lifecycle and emails, branch `payment-feature`)
+
+**What we implemented:**
+- **Stripe payments** (`com.stripe:stripe-java:34.2.0`, pinned API version `2026-11-18.endive`), config strictly from env (`STRIPE_*`; blank secret key = payments disabled, 503).
+  - `Contrato` package: `PlanAnuncio`, `EstadoContrato`, `PlanPrecios`, `ContratoService`, `ContratoController` (`POST /api/v1/contrato/{id}/aprobar`, admin). Every state transition is a guarded `UPDATE ... WHERE estado = <expected>`.
+  - `Stripe` package: `StripeCheckoutService` (hosted Checkout, card only, server-side price, idempotency key, clamped `expires_at`, signature verification), `StripeWebhookService` (completed+paid → ACTIVO, expired → CANCELADO, unknown session / metadata mismatch ignored), `StripeWebhookController` (`POST /api/v1/stripe/webhook`).
+  - Solicitud now requires `plan` and creates a `PENDIENTE_APROBACION` contract (response adds `id_contrato`).
+  - New exceptions `PaymentsUnavailableException` (503) and `PaymentProviderException` (502, sanitized). Gitleaks rule for `whsec_`. Non-secret test prices in `application-test.properties`.
+- **V3 migration** (`V3__contrato_stripe.sql`) applied to SmartBussingREBUILD via JDBC with user approval. Pre-check: `contrato` empty; `lugar` had 1 row (id 22) with `lugar_contrato_id = null`, so nothing was lost. Verified columns, `contrato_stripe_session_id_key`, `fk_contrato_lugar`, `idx_contrato_lugar`; old `lugar_contrato_id` and its FKs gone. Not in Supabase's migration history (plain SQL).
+- **Emails by lifecycle step** (Resend, after commit): `user_confirm` + `sb_team` on request, `payment_requested` on approval (`CHECKOUT_URL`, `PLAN`, `MONTO`, `LINK_EXPIRA`), and **`application_aprove` on activation** (`PLAN`, `FECHA_INICIO`, `FECHA_FIN` in Ensenada time). The webhook publishes `ContratoActivado` only when the UPDATE changed a row, so duplicates send nothing. Added `SolicitudAnuncioRegistrada.de(Lugar)` (shared by approval and webhook).
+- **Templates** rewritten in `docs/email-templates/` (one HTML per alias) to use only variables that are always present in the DB; `user_confirm` is a short text message (24 business hours) and `sb_team` a short preview with a dashboard button. The user set the activation alias to `application_aprove` in `EmailTemplate`; tests and the template comment were aligned.
+- **Bug fix (contract 3):** the Checkout idempotency key was `contrato-checkout/{id}` while `expires_at` changes per attempt, so a retry after a rolled-back approval was rejected for 24 h. Key is now `contrato-checkout/{id}/{expiresAtEpoch}`.
+- **Diagnosis:** "contract never activates after paying" was configuration: no webhook ever reached the local app (Stripe CLI not installed, Dashboard rejected a non-public URL).
+- **Tests:** unit tests for prices, contract service, checkout, webhook, emails; integration tests `StripeWebhookIntegrationTest` (real HMAC-signed events), `ContratoControllerIntegrationTest`. Full suite passes against in-memory H2 (Docker unavailable); `mvn -DskipTests verify` clean. Verification caught a missing `@Autowired` (context would not start) and SpotBugs `CT_CONSTRUCTOR_THROW` (fixed with `final`).
+
+**What is still in progress:**
+- End-to-end test in Stripe test mode with `stripe listen` (CLI being installed via winget).
+- CI not run yet for this branch (nothing pushed).
+
+**Blockers / needs the user:**
+- Resend: publish `user_confirm`, `sb_team`, `payment_requested`, `application_aprove` with their variables and a default subject each (table in `SPEC.md`); replace `https://TU-DASHBOARD/solicitudes` in `sb_team`; verify a sending domain for real recipients.
+- Stripe: `STRIPE_WEBHOOK_SECRET` from `stripe listen` locally; a Dashboard destination once deployed to Render.
+- Lugar 22 has no contract (submitted before `plan` existed); it needs a new request.
+
+**Next steps by priority:**
+1. Run the full flow locally: request → approve → pay `4242 4242 4242 4242` → `ACTIVO` → `application_aprove` in Resend.
+2. Commit, push `payment-feature` and check CI (live schema already matches V3).
+3. Deploy to Render and create the Stripe webhook destination for its URL.
+4. Admin endpoints: list pending requests and reject; endpoint for active ads.
+5. Renewal of an existing Lugar's contract.
+
+## Session: 2026-11-27 (Advertising request endpoint, branch `payment-feature`)
+
+**What was done:**
+- PR #20 and PR #19 are merged; `main` = `origin/main` (`869925f`).
+- New public endpoint `POST /api/v1/anuncio/solicitud` (package `Anuncio`: DTO, response, service, controller). Validates with `InvalidDataException` (400). Finds Empresa by email and updates contact fields, or creates it. Creates the Lugar (`tipo` from request, default `Indefinido`; photos in `url_files`). Runs in one transaction.
+- `Empresa` gained `logoUrl`, `contactoNombre`, `telefono`, `sitioWeb`. Added `database/migrations/V2__add_empresa_contact_fields.sql` and updated `schema_backup.sql`.
+- Removed `/registrarLugar` (`RegistroLugarController`, `RegistroLugarDTO`, `RegistroLugarMapper` and its integration test), with user approval.
+- Tests: `SolicitudAnuncioServiceTest` (7 pass locally), `SolicitudAnuncioControllerIntegrationTest` (2 tests, not run locally: Docker unavailable).
+
+- With user approval, applied V2 to SmartBussingREBUILD (`rbbjolrpjyfgnwrhhqmx`) through JDBC with the `.env` credentials (no Supabase MCP in session). Verified: `empresa` now has `logo_url`, `contacto_nombre`, `telefono`, `sitio_web`; the 1 existing row is untouched. Not recorded in Supabase's migration history (applied as plain SQL).
+
+- Designed the Stripe flow (not implemented): one independent `Contrato` per `Lugar` with `estado` (`PENDIENTE_PAGO`/`ACTIVO`/`CANCELADO`). Fixed plans live in code, paid with one-time Stripe Checkout and activated only by a signed webhook. Expiry is computed (`fecha_fin > now()`). Verified read-only: `contrato` and `lugar` are both empty in Supabase.
+- Resend emails: added `com.resend:resend-java:4.32.0`. `SolicitudAnuncioService` publishes `SolicitudAnuncioRegistrada` after both saves. `Email/AnuncioEmailService` (`@TransactionalEventListener(AFTER_COMMIT)`) sends `user_confirm` + `payment_requested` to the company and `sb_team` to `RESEND_TEAM_EMAIL`, in one batch call with an idempotency key `solicitud-anuncio/{lugarId}`. Failures are logged (`event_type=email_send_failed`) and never fail the 201.
+  - Variables: `SOLICITUD_ID`, `EMPRESA_NOMBRE`, `EMPRESA_EMAIL`, `CONTACTO_NOMBRE`, `EMPRESA_TELEFONO`, `LUGAR_NOMBRE`, `LUGAR_TIPO`, `LUGAR_DIRECCION` (nulls → "").
+  - The SDK throws on a blank API key, so the client is only built when `RESEND_API_KEY` is set; blank = disabled (tests/CI).
+  - Smoke-tested the SDK against a local fake server on the app classpath (Spring downgrades its Jackson to 2.18.3 and Kotlin stdlib to 1.9.25): works, body matches Resend's documented shape, no `subject` sent.
+  - Added a gitleaks rule `resend-api-key`.
+  - Fixed SpotBugs `EI_EXPOSE_REP` in `SolicitudAnuncioDTO.LugarData` (immutable copy of `url_fotos`); it would have failed `mvn verify` in CI.
+- Tests: `AnuncioEmailServiceTest` (6) + `SolicitudAnuncioServiceTest` (8) pass; `mvn -DskipTests verify` clean.
+
+**In progress / blockers:**
+- Integration tests not run yet (Docker unavailable locally); CI will run them on push.
+- Resend side (user): create and publish templates `user_confirm`, `sb_team`, `payment_requested` with the 8 variables and a default subject each; verify a sending domain; set `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_TEAM_EMAIL`.
+
+**Next steps by priority:**
+1. Commit and push `payment-feature`, then check CI.
+2. Send one real request with a test key and confirm the 3 emails in the Resend dashboard.
+3. Implement the Stripe plan (V3 contrato migration, plans enum, Checkout, webhook) and add `CHECKOUT_URL` to `payment_requested`.
+4. Point the web dashboard (`smart-bussing`) at `/anuncio/solicitud` if it used `/registrarLugar`; update the README line about `/registrarLugar`.
 ## Session: 2026-11-16 (CLAUDE.md workflow rules, auth feature planning)
 
 **Request:** Add the staging feature-branch workflow and the test-first rule to CLAUDE.md, then plan an auth branch (Supabase JWT on endpoints, new auth layer, admin-only web dashboard).

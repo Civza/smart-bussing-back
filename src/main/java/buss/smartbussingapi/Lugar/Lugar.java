@@ -1,6 +1,5 @@
 package buss.smartbussingapi.Lugar;
 
-import buss.smartbussingapi.Contrato.Contrato;
 import buss.smartbussingapi.Empresa.Empresa;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
@@ -45,9 +44,5 @@ public class Lugar {
     @ManyToOne()
     @JoinColumn(name = "lugar_empresa_id")
     private Empresa empresa;
-
-    @ManyToOne
-    @JoinColumn(name = "lugar_contrato_id")
-    private Contrato contrato;
 
 }

@@ -42,6 +42,36 @@ design decisions for **Smart Bussing API**.
 - [ ] Real-time bus telemetry ingestion (MQTT / WebSockets).
 - [ ] Push notification service for transit alerts.
 
+### Phase 4: Advertising
+- [x] Public advertising request endpoint (`POST /api/v1/anuncio/solicitud`) that registers Empresa contact data + logo and the advertised Lugar with photo links. Replaces `/registrarLugar`.
+- [x] Resend notification emails at each lifecycle step (see "Emails" below). Template HTML lives in `docs/email-templates/`. Env: `RESEND_API_KEY` (blank = disabled), `RESEND_FROM`, `RESEND_TEAM_EMAIL`.
+- [x] Stripe payment flow: one independent `Contrato` per `Lugar`, fixed plans (`MENSUAL` 1 / `TRIMESTRAL` 3 / `ANUAL` 12 months), one-time card payment via hosted Stripe Checkout created on admin approval, activated only by the signed webhook.
+- [x] Apply V3 migration to Supabase (2026-11-28).
+- [ ] Publish all 4 templates in Resend with the variables below; verify a sending domain.
+- [ ] Stripe webhook destination for the deployed API (Render) with API version `2026-11-18.endive`.
+- [ ] Admin endpoints: list pending requests, reject a request.
+- [ ] Endpoint listing active ads (`estado = ACTIVO AND fecha_fin > now()`).
+- [ ] Renewal of an existing Lugar's contract.
+
+### Contract lifecycle (Phase 4)
+`PENDIENTE_APROBACION` (solicitud) → admin approves → `PENDIENTE_PAGO` (Checkout link emailed) → `checkout.session.completed` + `paid` → `ACTIVO` (`fecha_fin = fecha_inicio + plan months`); `checkout.session.expired` → `CANCELADO`.
+- The payment link's expiry is managed by Stripe (`STRIPE_CHECKOUT_EXPIRA_HORAS`, 0.5–24 h). The ad period is ours: an ad is live while `estado = ACTIVO AND fecha_fin > now()`, computed on read.
+- Env (strictly environment variables): `STRIPE_SECRET_KEY` (blank = payments disabled, 503), `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL`, `STRIPE_CHECKOUT_EXPIRA_HORAS`, `STRIPE_PRECIO_MENSUAL` / `_TRIMESTRAL` / `_ANUAL` (centavos MXN, >= 1000).
+
+### Emails (Phase 4)
+All sent through Resend after the DB commit; a send failure is logged (`email_send_failed`) and never fails the request. Templates only use variables that are always present in the DB.
+
+| Resend alias | Sent when | To | Variables |
+|---|---|---|---|
+| `user_confirm` | Request stored | Company | `EMPRESA_NOMBRE`, `LUGAR_NOMBRE`, `SOLICITUD_ID` |
+| `sb_team` | Request stored | `RESEND_TEAM_EMAIL` | `SOLICITUD_ID`, `EMPRESA_NOMBRE`, `EMPRESA_EMAIL`, `LUGAR_NOMBRE`, `LUGAR_TIPO` |
+| `payment_requested` | Admin approves | Company | `EMPRESA_NOMBRE`, `LUGAR_NOMBRE`, `LUGAR_TIPO`, `PLAN`, `MONTO`, `CHECKOUT_URL`, `LINK_EXPIRA` |
+| `application_aprove` | Webhook activates the contract | Company | `EMPRESA_NOMBRE`, `LUGAR_NOMBRE`, `LUGAR_TIPO`, `PLAN`, `FECHA_INICIO`, `FECHA_FIN` |
+
+- `SOLICITUD_ID` is the `lugar_id`, not the `id_contrato` used by the approve endpoint.
+- The backend also sends `EMPRESA_EMAIL`, `CONTACTO_NOMBRE`, `EMPRESA_TELEFONO`, `LUGAR_DIRECCION` to every template; the optional ones may be `""`.
+- Aliases are defined in `Email/EmailTemplate.java` and must match the published Resend templates exactly.
+
 ## API Endpoints Summary (`/api/v1`)
 | Method | Endpoint | Description |
 |---|---|---|
@@ -55,6 +85,13 @@ design decisions for **Smart Bussing API**.
 | POST | `/user` | Registers a new user |
 | GET | `/reporteRuta` | Retrieves citizen reports and comments per route |
 | POST | `/reporteRuta/{id_ruta}` | Creates a new incident report |
+| POST | `/anuncio/solicitud` | Public: submits an advertising request (Empresa contact + logo, Lugar + photo URLs, `plan`); creates a `PENDIENTE_APROBACION` contract |
+| POST | `/contrato/{id}/aprobar` | Admin (`X-User-Email`): creates the Stripe Checkout link, emails `payment_requested`, returns `checkout_url` |
+| POST | `/stripe/webhook` | Stripe only (signed with `Stripe-Signature`): activates (and emails `application_aprove`) or cancels contracts |
+
+### Data model note
+- `empresa` gained nullable `logo_url`, `contacto_nombre`, `telefono`, `sitio_web` (migration `V2__add_empresa_contact_fields.sql`).
+- `contrato` gained `contrato_lugar_id` (FK → `lugar`, NOT NULL), `plan`, `estado`, `stripe_session_id` (UNIQUE), `stripe_payment_intent_id`; `monto` is centavos MXN. `lugar.lugar_contrato_id` was dropped (migration `V3__contrato_stripe.sql`).
 
 ## Testing
 - Unit and integration tests with JUnit 5, Mockito, and Spring Boot Test (`mvn test`).
