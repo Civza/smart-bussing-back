@@ -3,6 +3,36 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## Session: 2026-11-28 (Stripe payment flow, branch `payment-feature`)
+
+**What was done:**
+- Added `com.stripe:stripe-java:34.2.0` (pinned API version `2026-11-18.endive`). All config strictly from env: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL`, `STRIPE_CHECKOUT_EXPIRA_HORAS`, `STRIPE_PRECIO_MENSUAL` / `_TRIMESTRAL` / `_ANUAL`. Blank key = payments disabled (503).
+- `V3__contrato_stripe.sql`: `contrato` gets `contrato_lugar_id`, `plan`, `estado`, `stripe_session_id` (UNIQUE), `stripe_payment_intent_id`; drops `lugar.lugar_contrato_id` and its two FKs. `schema_backup.sql` updated. **Not applied to Supabase yet.**
+- `Contrato` package: `PlanAnuncio`, `EstadoContrato`, `PlanPrecios`, `ContratoService`, `ContratoController` (`POST /api/v1/contrato/{id}/aprobar`, admin). Every transition is a guarded `UPDATE ... WHERE estado = <expected>`.
+- `Stripe` package: `StripeCheckoutService` (hosted Checkout, card only, server-side price, idempotency key, clamped `expires_at`, signature verification), `StripeWebhookService` (completed+paid → ACTIVO, expired → CANCELADO, unknown session or metadata mismatch ignored), `StripeWebhookController` (`POST /api/v1/stripe/webhook`).
+- Solicitud now requires `plan` and creates a `PENDIENTE_APROBACION` contract (response adds `id_contrato`). `payment_requested` moved from solicitud to approval, with `CHECKOUT_URL`, `PLAN`, `MONTO`, `LINK_EXPIRA`.
+- New exceptions: `PaymentsUnavailableException` (503) and `PaymentProviderException` (502, message sanitized). Gitleaks rule for `whsec_`. Test prices in `application-test.properties` (non-secret).
+- Tests: 43 unit tests across 6 classes. Integration: `StripeWebhookIntegrationTest` (real HMAC-signed events through MockMvc and the DB), `ContratoControllerIntegrationTest`; `SolicitudAnuncioControllerIntegrationTest` updated. The full suite (220) passes locally against in-memory H2 (Docker unavailable). `mvn -DskipTests verify` is clean.
+- Caught during verification: `StripeWebhookService` was missing `@Autowired` on one of its two constructors (the app context would not start), and SpotBugs `CT_CONSTRUCTOR_THROW` (fixed by making `PlanPrecios` and `StripeCheckoutService` final).
+
+- With user approval, applied V3 to SmartBussingREBUILD through JDBC (`.env` credentials). Precondition re-checked first: `contrato` had 0 rows, and `lugar` had 1 row (id 22, empresa 2, created after the 2026-11-27 check) with `lugar_contrato_id = null`, so the dropped column lost no data. Verified after: the new `contrato` columns (`contrato_lugar_id`, `plan`, `estado` NOT NULL), `contrato_stripe_session_id_key`, `fk_contrato_lugar`, `idx_contrato_lugar`; `lugar.lugar_contrato_id` and both old FKs are gone. Not recorded in Supabase's migration history (plain SQL).
+- Note: lugar 22 has no contrato (submitted before `plan` existed), so it can't be approved or paid; it needs a new solicitud.
+
+- Bug fix: the Checkout idempotency key was `contrato-checkout/{id}` while `expires_at` changes per attempt, so after one approval reached Stripe and then rolled back, every retry got "same key, different params" for 24 h (contract 3). The key is now `contrato-checkout/{id}/{expiresAtEpoch}`.
+- Diagnosed "contract never activates after paying": no webhook request ever reached the local app (Stripe CLI not installed, no Dashboard destination). Configuration, not code.
+- `application_approved` email: `StripeWebhookService` publishes `ContratoActivado` only when the guarded UPDATE changed a row (duplicates send nothing); `AnuncioEmailService.onContratoActivado` (AFTER_COMMIT) sends it with `PLAN`, `FECHA_INICIO`, `FECHA_FIN` (dd/MM/yyyy, Ensenada time), key `contrato-activo/{id}`. Added `SolicitudAnuncioRegistrada.de(Lugar)`, reused by `ContratoService`. Templates rewritten in `docs/email-templates/` to use only always-present variables. Tests pass (unit + H2 integration); verify clean.
+
+**In progress / blockers:**
+- CI not run yet for this change; the live schema now matches V3.
+- Resend side (user): publish `application_approved` with `EMPRESA_NOMBRE`, `LUGAR_NOMBRE`, `LUGAR_TIPO`, `PLAN`, `FECHA_INICIO`, `FECHA_FIN`.
+- Stripe side (user): create a webhook endpoint for `checkout.session.completed` and `checkout.session.expired` with API version `2026-11-18.endive`; set the env vars; set branding.
+- Resend side (user): add `CHECKOUT_URL`, `PLAN`, `MONTO`, `LINK_EXPIRA` to the `payment_requested` template.
+
+**Next steps by priority:**
+1. Push `payment-feature` and check CI.
+2. End-to-end in Stripe test mode: `stripe listen --forward-to localhost:8080/api/v1/stripe/webhook`, solicitud → approve → pay with `4242 4242 4242 4242` → `ACTIVO`.
+3. Renewal of an existing Lugar's contract; endpoint listing active ads (`ACTIVO AND fecha_fin > now()`).
+
 ## Session: 2026-11-27 (Advertising request endpoint, branch `payment-feature`)
 
 **What was done:**
@@ -31,8 +61,7 @@ decisions, and pending items. This ensures context is never lost between session
 1. Commit and push `payment-feature`, then check CI.
 2. Send one real request with a test key and confirm the 3 emails in the Resend dashboard.
 3. Implement the Stripe plan (V3 contrato migration, plans enum, Checkout, webhook) and add `CHECKOUT_URL` to `payment_requested`.
-2. Point the web dashboard (`smart-bussing`) at `/anuncio/solicitud` if it used `/registrarLugar`; update the README line about `/registrarLugar`.
-3. Payment and contract generation for approved requests.
+4. Point the web dashboard (`smart-bussing`) at `/anuncio/solicitud` if it used `/registrarLugar`; update the README line about `/registrarLugar`.
 
 ## Session: 2026-11-15 (Branch cleanup, DataFog merge, PR #20 CI diagnosis)
 

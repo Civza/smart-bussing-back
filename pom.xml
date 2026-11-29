@@ -69,6 +69,13 @@
             <version>4.32.0</version>
         </dependency>
 
+        <!-- Pagos unicos de anuncios con Stripe Checkout -->
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>34.2.0</version>
+        </dependency>
+
         <!-- Cliente HTTP para Mapbox -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

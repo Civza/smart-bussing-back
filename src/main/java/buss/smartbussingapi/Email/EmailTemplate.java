@@ -4,7 +4,8 @@ package buss.smartbussingapi.Email;
 public enum EmailTemplate {
     USER_CONFIRM("user_confirm"),
     SB_TEAM("sb_team"),
-    PAYMENT_REQUESTED("payment_requested");
+    PAYMENT_REQUESTED("payment_requested"),
+    APPLICATION_APPROVED("application_aprove");
 
     private final String alias;
 

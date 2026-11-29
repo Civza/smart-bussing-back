@@ -1,5 +1,7 @@
 package buss.smartbussingapi.Anuncio;
 
+import buss.smartbussingapi.Contrato.Contrato;
+import buss.smartbussingapi.Contrato.ContratoService;
 import buss.smartbussingapi.Empresa.Empresa;
 import buss.smartbussingapi.Empresa.EmpresaRepository;
 import buss.smartbussingapi.Lugar.Lugar;
@@ -16,31 +18,37 @@ public class SolicitudAnuncioService {
 
     private final EmpresaRepository empresaRepository;
     private final LugarRepository lugarRepository;
+    private final ContratoService contratoService;
     private final ApplicationEventPublisher eventPublisher;
 
     public SolicitudAnuncioService(EmpresaRepository empresaRepository, LugarRepository lugarRepository,
-                                   ApplicationEventPublisher eventPublisher) {
+                                   ContratoService contratoService, ApplicationEventPublisher eventPublisher) {
         this.empresaRepository = empresaRepository;
         this.lugarRepository = lugarRepository;
+        this.contratoService = contratoService;
         this.eventPublisher = eventPublisher;
     }
 
-    // Transactional so a failing Lugar insert does not leave an orphan Empresa behind.
+    // Transactional so a failing Lugar or Contrato insert does not leave orphan rows behind.
     @Transactional
     public SolicitudAnuncioResponse registrarSolicitud(SolicitudAnuncioDTO solicitud) {
         validar(solicitud);
         Empresa empresa = guardarEmpresa(solicitud.empresa());
         Lugar lugar = guardarLugar(solicitud.lugar(), empresa);
+        Contrato contrato = contratoService.crearPendiente(lugar, solicitud.plan());
         // Delivered by AnuncioEmailService only after this transaction commits.
         eventPublisher.publishEvent(new SolicitudAnuncioRegistrada(
                 lugar.getLugarId(), empresa.getName(), empresa.getEmail(), empresa.getContactoNombre(),
                 empresa.getTelefono(), lugar.getName(), lugar.getTipo(), lugar.getDireccion()));
-        return new SolicitudAnuncioResponse(empresa.getIdEmpresa(), lugar.getLugarId());
+        return new SolicitudAnuncioResponse(empresa.getIdEmpresa(), lugar.getLugarId(), contrato.getIdContrato());
     }
 
     private void validar(SolicitudAnuncioDTO solicitud) {
         if (solicitud == null || solicitud.empresa() == null || solicitud.lugar() == null) {
             throw new InvalidDataException("La solicitud debe incluir los datos de la empresa y del lugar");
+        }
+        if (solicitud.plan() == null) {
+            throw new InvalidDataException("El plan es obligatorio (MENSUAL, TRIMESTRAL o ANUAL)");
         }
         requerido(solicitud.empresa().email(), "El correo de la empresa es obligatorio");
         requerido(solicitud.empresa().nombre(), "El nombre de la empresa es obligatorio");

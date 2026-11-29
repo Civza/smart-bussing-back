@@ -1,10 +1,11 @@
 package buss.smartbussingapi.Anuncio;
 
+import buss.smartbussingapi.Contrato.PlanAnuncio;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 
-public record SolicitudAnuncioDTO(EmpresaData empresa, LugarData lugar) {
+public record SolicitudAnuncioDTO(EmpresaData empresa, LugarData lugar, PlanAnuncio plan) {
 
     public record EmpresaData(
             String nombre,

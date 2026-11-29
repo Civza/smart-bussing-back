@@ -1,5 +1,8 @@
 package buss.smartbussingapi.Anuncio;
 
+import buss.smartbussingapi.Contrato.Contrato;
+import buss.smartbussingapi.Contrato.ContratoService;
+import buss.smartbussingapi.Contrato.PlanAnuncio;
 import buss.smartbussingapi.Empresa.Empresa;
 import buss.smartbussingapi.Empresa.EmpresaRepository;
 import buss.smartbussingapi.Lugar.Lugar;
@@ -18,6 +21,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,6 +34,9 @@ class SolicitudAnuncioServiceTest {
     private LugarRepository lugarRepository;
 
     @Mock
+    private ContratoService contratoService;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
@@ -40,12 +47,16 @@ class SolicitudAnuncioServiceTest {
                 new SolicitudAnuncioDTO.EmpresaData("Tacos SA", email, "Ana Lopez", "6461234567",
                         "https://tacos.mx", logoUrl),
                 new SolicitudAnuncioDTO.LugarData(nombreLugar, tipo, "6467654321", "Tacos de pescado",
-                        "Av. Ruiz 123", List.of("https://img/1.jpg")));
+                        "Av. Ruiz 123", List.of("https://img/1.jpg")),
+                PlanAnuncio.TRIMESTRAL);
     }
 
     private void saveReturnsArgument() {
         when(empresaRepository.save(any(Empresa.class))).thenAnswer(inv -> inv.getArgument(0));
         when(lugarRepository.save(any(Lugar.class))).thenAnswer(inv -> inv.getArgument(0));
+        Contrato contrato = new Contrato();
+        contrato.setIdContrato(3);
+        when(contratoService.crearPendiente(any(Lugar.class), eq(PlanAnuncio.TRIMESTRAL))).thenReturn(contrato);
     }
 
     @Test
@@ -117,14 +128,14 @@ class SolicitudAnuncioServiceTest {
     void registrarSolicitud_MissingEmail_ThrowsInvalidData() {
         assertThrows(InvalidDataException.class,
                 () -> service.registrarSolicitud(solicitud(" ", "Tacos Ruiz", "Restaurante", null)));
-        verifyNoInteractions(empresaRepository, lugarRepository, eventPublisher);
+        verifyNoInteractions(empresaRepository, lugarRepository, contratoService, eventPublisher);
     }
 
     @Test
     void registrarSolicitud_MissingLugarNombre_ThrowsInvalidData() {
         assertThrows(InvalidDataException.class,
                 () -> service.registrarSolicitud(solicitud("tacos@mail.com", null, "Restaurante", null)));
-        verifyNoInteractions(empresaRepository, lugarRepository, eventPublisher);
+        verifyNoInteractions(empresaRepository, lugarRepository, contratoService, eventPublisher);
     }
 
     @Test
@@ -145,9 +156,33 @@ class SolicitudAnuncioServiceTest {
     }
 
     @Test
+    void registrarSolicitud_CreatesPendingContractForStoredLugar() {
+        when(empresaRepository.findByEmail(any())).thenReturn(Optional.empty());
+        saveReturnsArgument();
+
+        SolicitudAnuncioResponse response =
+                service.registrarSolicitud(solicitud("tacos@mail.com", "Tacos Ruiz", "Restaurante", null));
+
+        ArgumentCaptor<Lugar> lugarCaptor = ArgumentCaptor.forClass(Lugar.class);
+        verify(contratoService).crearPendiente(lugarCaptor.capture(), eq(PlanAnuncio.TRIMESTRAL));
+        assertEquals("Tacos Ruiz", lugarCaptor.getValue().getName());
+        assertEquals(3, response.idContrato());
+    }
+
+    @Test
+    void registrarSolicitud_MissingPlan_ThrowsInvalidData() {
+        SolicitudAnuncioDTO base = solicitud("tacos@mail.com", "Tacos Ruiz", "Restaurante", null);
+        SolicitudAnuncioDTO sinPlan = new SolicitudAnuncioDTO(base.empresa(), base.lugar(), null);
+
+        assertThrows(InvalidDataException.class, () -> service.registrarSolicitud(sinPlan));
+        verifyNoInteractions(empresaRepository, lugarRepository, contratoService, eventPublisher);
+    }
+
+    @Test
     void registrarSolicitud_MissingLugarBlock_ThrowsInvalidData() {
         SolicitudAnuncioDTO sinLugar = new SolicitudAnuncioDTO(
-                new SolicitudAnuncioDTO.EmpresaData("Tacos SA", "tacos@mail.com", null, null, null, null), null);
+                new SolicitudAnuncioDTO.EmpresaData("Tacos SA", "tacos@mail.com", null, null, null, null), null,
+                PlanAnuncio.MENSUAL);
         assertThrows(InvalidDataException.class, () -> service.registrarSolicitud(sinLugar));
     }
 }

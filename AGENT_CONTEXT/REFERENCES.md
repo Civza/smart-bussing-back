@@ -63,6 +63,30 @@ public void onSolicitudRegistrada(SolicitudAnuncioRegistrada s) {
 - Rate limit is 10 req/s per team: prefer one `batch()` call (max 100 emails) over several sends.
 - An email failure must never fail the request: log with MDC `event_type=email_send_failed` and continue.
 
+### Stripe payments (Checkout + webhook)
+**When to use:** any payment. Reference: `Stripe/StripeCheckoutService.java`, `Stripe/StripeWebhookService.java`.
+- Use `StripeClient` (the static `Stripe.apiKey` is being deprecated). Build it only when `STRIPE_SECRET_KEY` is set; otherwise throw `PaymentsUnavailableException` (503).
+- Prices are server-side only (env, centavos MXN). Never accept an amount from the client.
+- Pass an idempotency key derived from our own id (`contrato-checkout/{id}`) on every create call.
+- Fulfill **only** from the signed webhook, never from the success redirect.
+
+```java
+// Webhook: raw String body + header, verified with the endpoint's whsec_.
+Event event = client.constructEvent(payload, stripeSignatureHeader, webhookSecret); // SignatureVerificationException -> 400
+Session s = (Session) event.getDataObjectDeserializer().getObject().orElseThrow(); // empty = API version mismatch
+
+// Idempotent transition: duplicate or concurrent deliveries change 0 rows.
+@Modifying @Query("UPDATE Contrato c SET c.estado = ...ACTIVO ... WHERE c.stripeSessionId = :s AND c.estado = ...PENDIENTE_PAGO")
+int activar(...);
+```
+
+**Gotchas:**
+- The Dashboard webhook endpoint's API version must equal the SDK's `Stripe.API_VERSION` (`2026-11-18.endive` for 34.2.0), or the data object deserializes to empty.
+- Status codes drive retries: 2xx = done, 400 = bad signature, 5xx = Stripe retries for up to 3 days.
+- `expires_at` must be 30 min to 24 h after creation. Card-only is `addAllowedPaymentMethodType(CARD)` in this API version.
+- The Stripe CLI (`stripe listen`) prints its own `whsec_`, different from the Dashboard endpoint's.
+- A class whose constructor validates config and throws must be `final` (SpotBugs `CT_CONSTRUCTOR_THROW`).
+
 ## Frontend (React + Vite)
 
 ### Types (TypeScript)

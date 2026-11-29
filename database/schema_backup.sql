@@ -71,7 +71,12 @@ CREATE TABLE public.contrato (
     id_contrato integer NOT NULL,
     fecha_fin timestamp(6) without time zone,
     fecha_inicio timestamp(6) without time zone,
-    monto integer NOT NULL
+    monto integer NOT NULL,
+    contrato_lugar_id integer NOT NULL,
+    plan character varying(20) NOT NULL,
+    estado character varying(30) NOT NULL,
+    stripe_session_id character varying(255),
+    stripe_payment_intent_id character varying(255)
 );
 
 
@@ -230,7 +235,6 @@ CREATE TABLE public.lugar (
     telefono character varying(255),
     tipo character varying(255),
     url_files character varying(255)[],
-    lugar_contrato_id integer,
     lugar_empresa_id integer
 );
 
@@ -495,6 +499,14 @@ ALTER TABLE ONLY public.contrato
 
 
 --
+-- Name: contrato contrato_stripe_session_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.contrato
+    ADD CONSTRAINT contrato_stripe_session_id_key UNIQUE (stripe_session_id);
+
+
+--
 -- Name: coordenadas coordenadas_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -647,11 +659,11 @@ ALTER TABLE ONLY public.file_data
 
 
 --
--- Name: lugar fk_lugar_contrato; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+-- Name: contrato fk_contrato_lugar; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
-ALTER TABLE ONLY public.lugar
-    ADD CONSTRAINT fk_lugar_contrato FOREIGN KEY (lugar_contrato_id) REFERENCES public.contrato(id_contrato);
+ALTER TABLE ONLY public.contrato
+    ADD CONSTRAINT fk_contrato_lugar FOREIGN KEY (contrato_lugar_id) REFERENCES public.lugar(lugar_id);
 
 
 --
@@ -796,14 +808,6 @@ ALTER TABLE ONLY public.parada
 
 ALTER TABLE ONLY public.viaje_ruta
     ADD CONSTRAINT fkrpqihtj1atq5padplnkv0s7rq FOREIGN KEY (id_ruta) REFERENCES public.ruta(id_ruta);
-
-
---
--- Name: lugar fkrvi600giiy85kqbjo6n2sarjv; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.lugar
-    ADD CONSTRAINT fkrvi600giiy85kqbjo6n2sarjv FOREIGN KEY (lugar_contrato_id) REFERENCES public.contrato(id_contrato);
 
 
 --

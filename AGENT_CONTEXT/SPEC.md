@@ -44,8 +44,15 @@ design decisions for **Smart Bussing API**.
 
 ### Phase 4: Advertising
 - [x] Public advertising request endpoint (`POST /api/v1/anuncio/solicitud`) that registers Empresa contact data + logo and the advertised Lugar with photo links. Replaces `/registrarLugar`.
-- [x] Resend notification emails after a request is stored (templates hosted in Resend: `user_confirm` and `payment_requested` → company email, `sb_team` → `RESEND_TEAM_EMAIL`). Env: `RESEND_API_KEY` (blank = disabled), `RESEND_FROM`, `RESEND_TEAM_EMAIL`.
-- [ ] Payment processing and contract (`Contrato`) generation for approved requests (Stripe Checkout, one-time payment per fixed plan; one independent contract per Lugar).
+- [x] Resend notification emails: `user_confirm` (company) and `sb_team` (`RESEND_TEAM_EMAIL`) when a request is stored; `payment_requested` (company, with `CHECKOUT_URL`, `PLAN`, `MONTO`, `LINK_EXPIRA`) when an admin approves it; `application_approved` (company, with `PLAN`, `FECHA_INICIO`, `FECHA_FIN`) when the webhook activates the contract. Template HTML lives in `docs/email-templates/`. Env: `RESEND_API_KEY` (blank = disabled), `RESEND_FROM`, `RESEND_TEAM_EMAIL`.
+- [x] Stripe payment flow: one independent `Contrato` per `Lugar`, fixed plans (`MENSUAL` 1 / `TRIMESTRAL` 3 / `ANUAL` 12 months), one-time card payment via hosted Stripe Checkout created on admin approval, activated only by the signed webhook.
+- [x] Apply V3 migration to Supabase (2026-11-28).
+- [ ] Renewal of an existing Lugar's contract.
+
+### Contract lifecycle (Phase 4)
+`PENDIENTE_APROBACION` (solicitud) → admin approves → `PENDIENTE_PAGO` (Checkout link emailed) → `checkout.session.completed` + `paid` → `ACTIVO` (`fecha_fin = fecha_inicio + plan months`); `checkout.session.expired` → `CANCELADO`.
+- The payment link's expiry is managed by Stripe (`STRIPE_CHECKOUT_EXPIRA_HORAS`, 0.5–24 h). The ad period is ours: an ad is live while `estado = ACTIVO AND fecha_fin > now()`, computed on read.
+- Env (strictly environment variables): `STRIPE_SECRET_KEY` (blank = payments disabled, 503), `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL`, `STRIPE_CHECKOUT_EXPIRA_HORAS`, `STRIPE_PRECIO_MENSUAL` / `_TRIMESTRAL` / `_ANUAL` (centavos MXN, >= 1000).
 
 ## API Endpoints Summary (`/api/v1`)
 | Method | Endpoint | Description |
@@ -60,10 +67,13 @@ design decisions for **Smart Bussing API**.
 | POST | `/user` | Registers a new user |
 | GET | `/reporteRuta` | Retrieves citizen reports and comments per route |
 | POST | `/reporteRuta/{id_ruta}` | Creates a new incident report |
-| POST | `/anuncio/solicitud` | Public: submits an advertising request (Empresa contact + logo, Lugar + photo URLs) |
+| POST | `/anuncio/solicitud` | Public: submits an advertising request (Empresa contact + logo, Lugar + photo URLs, `plan`); creates a `PENDIENTE_APROBACION` contract |
+| POST | `/contrato/{id}/aprobar` | Admin (`X-User-Email`): creates the Stripe Checkout link, emails `payment_requested`, returns `checkout_url` |
+| POST | `/stripe/webhook` | Stripe only (signed with `Stripe-Signature`): activates or cancels contracts |
 
 ### Data model note
 - `empresa` gained nullable `logo_url`, `contacto_nombre`, `telefono`, `sitio_web` (migration `V2__add_empresa_contact_fields.sql`).
+- `contrato` gained `contrato_lugar_id` (FK → `lugar`, NOT NULL), `plan`, `estado`, `stripe_session_id` (UNIQUE), `stripe_payment_intent_id`; `monto` is centavos MXN. `lugar.lugar_contrato_id` was dropped (migration `V3__contrato_stripe.sql`).
 
 ## Testing
 - Unit and integration tests with JUnit 5, Mockito, and Spring Boot Test (`mvn test`).

@@ -1,0 +1,103 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<!-- Resend alias: payment_requested | Asunto sugerido: Tu anuncio fue aprobado: completa tu pago -->
+<!-- Variables (siempre disponibles): EMPRESA_NOMBRE, LUGAR_NOMBRE, LUGAR_TIPO, PLAN, MONTO, CHECKOUT_URL, LINK_EXPIRA -->
+<html dir="ltr" lang="es">
+  <head>
+    <meta content="width=device-width" name="viewport" />
+    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta content="telephone=no,address=no,email=no,date=no,url=no" name="format-detection" />
+  </head>
+  <body dir="ltr" lang="es" style="background-color:#EEFEFF;margin:0;padding:0;font-family:Arial,Helvetica,sans-serif">
+    <table border="0" width="100%" cellpadding="0" cellspacing="0" role="presentation" align="center">
+      <tbody>
+        <tr>
+          <td align="center" style="background-color:#EEFEFF;padding:32px 12px">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation"
+              style="max-width:600px;background-color:#FFFFFF;border:1px solid #C3C3C3;border-radius:13px;overflow:hidden;color:#4B4B4B">
+              <tbody>
+                <tr>
+                  <td style="padding:14px 24px;background-color:#5F93A2"></td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:32px 32px 0 32px">
+                    <span style="display:inline-block;background-color:#FFF6EE;color:#AE5B1E;font-size:12px;font-weight:700;letter-spacing:1px;padding:8px 18px;border-radius:20px;border:1px solid #AE5B1E">PAGO PENDIENTE</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:20px 32px 8px 32px">
+                    <h1 style="margin:0;padding:0;font-family:'Momo Trust Display',Arial,sans-serif;font-weight:400;font-size:28px;line-height:1.3;color:#5F93A2">
+                      ¡Ya casi está listo!
+                    </h1>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:8px 32px 24px 32px;font-size:15px;line-height:1.6;text-align:center">
+                    Hola {{{EMPRESA_NOMBRE}}}, aprobamos la solicitud de <strong>{{{LUGAR_NOMBRE}}}</strong>
+                    ({{{LUGAR_TIPO}}}). Para publicarla, completa el pago antes del <strong>{{{LINK_EXPIRA}}}</strong>.
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 32px">
+                    <h2 style="margin:0 0 12px 0;font-family:'Momo Trust Display',Arial,sans-serif;font-weight:400;font-size:20px;color:#5F93A2">
+                      Resumen del pago
+                    </h2>
+                    <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation"
+                      style="font-size:14px;line-height:1.5;border:1px solid #C3C3C3;border-radius:13px">
+                      <tbody>
+                        <tr>
+                          <td style="padding:10px 16px;width:50%;color:#5F93A2;font-weight:600">Plan</td>
+                          <td align="right" style="padding:10px 16px">{{{PLAN}}}</td>
+                        </tr>
+                        <tr>
+                          <td style="padding:10px 16px;color:#5F93A2;font-weight:600;border-top:1px solid #E3F6FB">Fecha límite</td>
+                          <td align="right" style="padding:10px 16px;border-top:1px solid #E3F6FB">{{{LINK_EXPIRA}}}</td>
+                        </tr>
+                        <tr>
+                          <td style="padding:14px 16px;background-color:#E3F6FB;color:#5F93A2;font-weight:700;font-size:16px;border-top:1px solid #C3C3C3;border-radius:0 0 0 13px">Total a pagar</td>
+                          <!-- MONTO ya llega formateado, p. ej. "$1,299.00 MXN" -->
+                          <td align="right" style="padding:14px 16px;background-color:#E3F6FB;color:#5F93A2;font-weight:700;font-size:20px;border-top:1px solid #C3C3C3;border-radius:0 0 13px 0">{{{MONTO}}}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:28px 32px 8px 32px">
+                    <a href="{{{CHECKOUT_URL}}}" target="_blank" rel="noopener noreferrer nofollow"
+                      style="display:inline-block;background-color:#5F93A2;color:#FFFFFF;text-decoration:none;font-size:16px;font-weight:600;padding:14px 48px;border-radius:13px">Pagar ahora</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:8px 32px 0 32px;font-size:12px;line-height:1.6;color:#B3ACAC;word-break:break-all">
+                    Pago seguro procesado por Stripe. Si el botón no funciona, copia este enlace:<br />{{{CHECKOUT_URL}}}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:24px 32px 0 32px">
+                    <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation"
+                      style="background-color:#FFF6EE;border:1px solid #AE5B1E;border-radius:13px">
+                      <tbody>
+                        <tr>
+                          <td style="padding:12px 16px;font-size:13px;line-height:1.5;color:#AE5B1E">
+                            Si no recibimos el pago antes del {{{LINK_EXPIRA}}}, la solicitud se cancelará y tendrás que enviarla de nuevo.
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:28px 32px 32px 32px;font-size:13px;line-height:1.6">
+                    ¿Tienes dudas? Responde a este correo y el equipo de SmartBussing te ayudará.<br />
+                    <span style="color:#5F93A2;font-weight:600">SmartBussing</span> · © 2026
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </body>
+</html>

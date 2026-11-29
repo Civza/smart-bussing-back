@@ -15,6 +15,14 @@ description = "Deteccion de Resend API Key (re_*)"
 regex = '''\bre_[0-9a-zA-Z_]{20,}'''
 keywords = ["re_"]
 
+# Detectar secretos de firma de webhooks de Stripe (whsec_*). Las API keys sk_/rk_ ya las cubre
+# la regla por defecto stripe-access-token (useDefault = true).
+[[rules]]
+id = "stripe-webhook-secret"
+description = "Deteccion de Stripe Webhook Signing Secret (whsec_*)"
+regex = '''\bwhsec_[0-9a-zA-Z]{24,}'''
+keywords = ["whsec_"]
+
 # 2. Si deseas auditar tokens publicos reales pero ignorar mocks de test
 [[rules]]
 id = "mapbox-public-token-audit"
