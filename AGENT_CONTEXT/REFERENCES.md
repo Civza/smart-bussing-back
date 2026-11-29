@@ -62,12 +62,17 @@ public void onSolicitudRegistrada(SolicitudAnuncioRegistrada s) {
 - `Resend.builder().build()` throws on a blank key, so build the client only when `RESEND_API_KEY` is set.
 - Rate limit is 10 req/s per team: prefer one `batch()` call (max 100 emails) over several sends.
 - An email failure must never fail the request: log with MDC `event_type=email_send_failed` and continue.
+- Variable names are `UPPER_SNAKE_CASE` and must match the template exactly; Resend rejects a send that is missing a declared variable (seen as `Missing required variable "x"`). Only put variables in a template that are always present in the DB.
+- Each template needs a default subject in Resend: the backend sends none (seen as `Missing subject field`).
+- Resend rejects reserved domains like `example.com`. For tests use `delivered@resend.dev` (also `bounced@`, `complained@`); with `onboarding@resend.dev` as sender only the account owner's address is deliverable.
+- For an event raised by an idempotent webhook transition, publish it only when the guarded UPDATE changed a row, so duplicate deliveries never resend the email.
+- Template HTML is kept in `docs/email-templates/` (one file per alias, alias and subject in the first comment).
 
 ### Stripe payments (Checkout + webhook)
 **When to use:** any payment. Reference: `Stripe/StripeCheckoutService.java`, `Stripe/StripeWebhookService.java`.
 - Use `StripeClient` (the static `Stripe.apiKey` is being deprecated). Build it only when `STRIPE_SECRET_KEY` is set; otherwise throw `PaymentsUnavailableException` (503).
 - Prices are server-side only (env, centavos MXN). Never accept an amount from the client.
-- Pass an idempotency key derived from our own id (`contrato-checkout/{id}`) on every create call.
+- Pass an idempotency key on every create call, and include every parameter that can change between attempts (we use `contrato-checkout/{id}/{expiresAtEpoch}`). Reusing a key with different params is rejected for 24 h ("Keys for idempotent requests can only be used with the same parameters").
 - Fulfill **only** from the signed webhook, never from the success redirect.
 
 ```java
@@ -86,6 +91,14 @@ int activar(...);
 - `expires_at` must be 30 min to 24 h after creation. Card-only is `addAllowedPaymentMethodType(CARD)` in this API version.
 - The Stripe CLI (`stripe listen`) prints its own `whsec_`, different from the Dashboard endpoint's.
 - A class whose constructor validates config and throws must be `final` (SpotBugs `CT_CONSTRUCTOR_THROW`).
+
+**Receiving webhooks (local vs deployed):** Stripe only calls public HTTPS URLs, so each environment has its own route and its own `whsec_`.
+- Local: install the CLI (`winget install --id Stripe.StripeCli -e`), `stripe login`, then keep running
+  `stripe listen --events checkout.session.completed,checkout.session.expired --forward-to localhost:8080/api/v1/stripe/webhook`.
+  Use the `whsec_` it prints as `STRIPE_WEBHOOK_SECRET` and restart the app. Its `Ready!` line must show API version `2026-11-18.endive`.
+- Deployed (Render): Dashboard → Webhooks → destination (Your account, Snapshot, `2026-11-18.endive`, the two events) with `https://<service>.onrender.com/api/v1/stripe/webhook`; put that destination's `whsec_` in Render's env. Test and live mode need separate destinations and keys.
+- Re-deliver a missed event without paying again: `stripe events resend evt_...`.
+- Symptoms: no request at all in the app log = nothing is forwarding; `[400]` = wrong `whsec_`; `[500]` = API version mismatch; `[503]` = Stripe env vars missing.
 
 ## Frontend (React + Vite)
 

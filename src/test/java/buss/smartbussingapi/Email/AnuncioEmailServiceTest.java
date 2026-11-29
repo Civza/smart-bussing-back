@@ -135,7 +135,7 @@ class AnuncioEmailServiceTest {
         ArgumentCaptor<RequestOptions> options = ArgumentCaptor.forClass(RequestOptions.class);
         List<CreateEmailOptions> correos = enviados(options);
         assertEquals(1, correos.size());
-        assertEquals("application_approved", correos.get(0).getTemplate().getId());
+        assertEquals("application_aprove", correos.get(0).getTemplate().getId());
         assertEquals(List.of("tacos@mail.com"), correos.get(0).getTo());
         var variables = correos.get(0).getTemplate().getVariables();
         assertEquals("Tacos SA", variables.get("EMPRESA_NOMBRE"));
