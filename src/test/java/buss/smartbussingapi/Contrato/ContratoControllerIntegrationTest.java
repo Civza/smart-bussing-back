@@ -22,10 +22,11 @@ public class ContratoControllerIntegrationTest {
     private MockMvc mockMvc;
 
     @Test
-    void shouldReturn403WhenApprovingWithoutAdmin() throws Exception {
+    void shouldReturn401WhenApprovingWithoutToken() throws Exception {
+        // Approved change (2026-11-29): with the JWT layer, a request without a token is 401, not 403.
         mockMvc.perform(post("/api/v1/contrato/1/aprobar"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.info").value("Forbidden"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.info").value("Unauthorized"));
     }
 
     @Test

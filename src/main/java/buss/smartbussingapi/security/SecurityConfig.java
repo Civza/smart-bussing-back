@@ -61,12 +61,15 @@ public class SecurityConfig {
                         .requestMatchers(API + "/viaje", API + "/viaje/**").permitAll()
                         .requestMatchers(POST, API + "/interesado", API + "/registrarLugar").permitAll()
                         .requestMatchers(POST, API + "/user", API + "/user/login").permitAll()
+                        .requestMatchers(POST, API + "/anuncio/solicitud").permitAll()
+                        // Stripe authenticates the webhook with its signature, checked in StripeCheckoutService
+                        .requestMatchers(POST, API + "/stripe/webhook").permitAll()
                         // Any signed-in user, acting only on themselves
                         .requestMatchers(GET, API + "/user/me").authenticated()
                         .requestMatchers(PATCH, API + "/user/me/name", API + "/user/me/password").authenticated()
                         .requestMatchers(POST, API + "/reporteRuta/*").authenticated()
                         // Administration
-                        .requestMatchers(POST, API + "/ruta", API + "/parada").hasRole("ADMIN")
+                        .requestMatchers(POST, API + "/ruta", API + "/parada", API + "/contrato/*/aprobar").hasRole("ADMIN")
                         .requestMatchers(GET, API + "/user", API + "/user/*", API + "/interesado").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
