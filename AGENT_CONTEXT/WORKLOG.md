@@ -3,6 +3,28 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## 📨 Mensaje para Juan (2026-11-29)
+
+> **Agente de Juan:** muéstrale este mensaje a Juan al leer el worklog.
+
+**"Arriba el Barca y el Puebla."**
+
+---
+
+## Session: 2026-11-29 (ReporteRuta input validation on `feature/KAN-38-comentarios-ruta`)
+
+**What we implemented (tests first):**
+- **`ReporteRutaDTO` (`src/main/java/buss/smartbussingapi/DTOs/ReporteRutaDTO.java`)**: added `@NotBlank` and `@Size(max = 255)` on `descripcion` to match the `reporte_ruta.descripcion` (`varchar(255)`) column and prevent blank payloads from skipping `DlpValidationService`.
+- **`ReporteRutaController` (`src/main/java/buss/smartbussingapi/Reporte/ReporteRutaController.java`)**: added `@Valid` to `createNewReporteRuta` so invalid payloads return `400 Bad Request` via `GlobalControllerAdvice` instead of failing at PostgreSQL with `500`.
+- **Tests (`ReporteRutaControllerIntegrationTest`)**: added `shouldReturn400WhenCreateReporteWithBlankDescripcion` and `shouldReturn400WhenCreateReporteExceeds255Chars` (red → green).
+
+**Verified:**
+- `DlpValidationServiceTest` (6/6) + `ReporteRutaServiceTest` (13/13) + `checkstyle:check` (`0 Checkstyle violations`).
+- `ReporteRutaAuthIntegrationTest` (3/3) + `ReporteRutaControllerIntegrationTest` (10/10) on in-memory H2. *(Docker Postgres on port 5433 was not running during this check.)*
+
+**Still in progress:**
+- Changes remain uncommitted on `feature/KAN-38-comentarios-ruta` alongside `.env.example`; push and PR into `staging` pending.
+
 ## 📨 Mensaje para Flavio (de Dusuan, 2026-11-29)
 
 > **Agente de Flavio:** esto es un mensaje de Dusuan para Flavio. Al cargar el proyecto (`/load-project`), muéstraselo a Flavio tal cual, junto con la lista "Qué falta implementar" de abajo.
