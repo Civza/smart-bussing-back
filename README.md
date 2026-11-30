@@ -384,18 +384,98 @@ RESEND_FROM="Smart Bussing <no-reply@tu-dominio.mx>"
 RESEND_TEAM_EMAIL=equipo@tu-dominio.mx
 ```
 
-### Webhook de Stripe en Desarrollo Local
-Stripe solo puede llamar URLs públicas, así que en local los eventos se reenvían con la **Stripe CLI**:
-```bash
-winget install --id Stripe.StripeCli -e
-stripe login
-stripe listen --events checkout.session.completed,checkout.session.expired \
-  --forward-to localhost:8080/api/v1/stripe/webhook
-```
-Usa el `whsec_...` que imprime como `STRIPE_WEBHOOK_SECRET` y paga con la tarjeta de prueba `4242 4242 4242 4242`. En producción (Render) se crea un destino de webhook en el Dashboard de Stripe con la URL pública y la versión de API `2026-11-18.endive`.
-
 ### Ejecución en Desarrollo del Backend
 ```bash
 ./mvnw spring-boot:run
 ```
 Los logs se escribirán simultáneamente en consola y en `logs/smart-bussing.json`.
+
+---
+
+## 7. Guía de Stripe: Configuración en Local y en la Nube
+
+El backend solo **activa un contrato** cuando Stripe le envía el evento `checkout.session.completed` por webhook. Stripe únicamente puede llamar URLs **públicas con HTTPS**, por eso hay dos formas de recibir los eventos, cada una con su propio secreto `whsec_`:
+
+| | Local (tu computadora) | Nube (Render) |
+|---|---|---|
+| Quién entrega los eventos | La **Stripe CLI** (`stripe listen`) los recibe y los reenvía a `localhost:8080` | **Stripe** directamente a la URL pública |
+| `STRIPE_WEBHOOK_SECRET` | El `whsec_` que imprime `stripe listen` | El `whsec_` del destino creado en el Dashboard |
+| Disponible | Solo mientras `stripe listen` está abierto | Siempre |
+
+### Paso 1: Cuenta y llaves (una sola vez)
+1. Crea o abre tu cuenta en [dashboard.stripe.com](https://dashboard.stripe.com) y activa el **modo de prueba** (Test mode / Sandbox).
+2. Ve a **Developers → API keys** y crea una **llave restringida** (`rk_test_...`) con permiso de **escritura en Checkout Sessions** (o usa la secreta `sk_test_...` solo para pruebas).
+3. (Opcional) En **Settings → Branding** configura logo y colores; se muestran en la página de pago.
+4. Define los precios de los planes en centavos MXN (mínimo `1000` = $10.00).
+
+### Paso 2: Desarrollo local con la Stripe CLI
+```bash
+# 1. Instalar la CLI (Windows) y reabrir la terminal para actualizar el PATH
+winget install --id Stripe.StripeCli -e
+stripe --version
+
+# 2. Iniciar sesión (abre el navegador; la sesión queda en modo test)
+stripe login
+
+# 3. Con el backend corriendo en el puerto 8080, abrir el listener y dejarlo abierto
+stripe listen --events checkout.session.completed,checkout.session.expired \
+  --forward-to localhost:8080/api/v1/stripe/webhook
+```
+La CLI imprime:
+```
+> Ready! You are using Stripe API Version [2026-11-18.endive]. Your webhook signing secret is whsec_... (^C to quit)
+```
+4. Copia ese `whsec_...` en `STRIPE_WEBHOOK_SECRET` (junto con las demás variables del apartado anterior) y **reinicia el backend**.
+5. Verifica que la versión de la API sea **`2026-11-18.endive`** (la del SDK `stripe-java` 34.2.0). Si es otra, el backend no podrá leer los eventos y responderá 500.
+
+### Paso 3: Probar el flujo completo
+1. `POST /api/v1/anuncio/solicitud` con un `plan` → la respuesta trae `id_contrato`.
+2. `POST /api/v1/contrato/{id_contrato}/aprobar` con `Authorization: Bearer <token de un ADMIN>` → la respuesta trae `checkout_url` (también se envía por correo `payment_requested`).
+3. Abre `checkout_url` y paga con la tarjeta de prueba **`4242 4242 4242 4242`** (cualquier fecha futura y cualquier CVC).
+4. En la ventana de `stripe listen` debe aparecer:
+   ```
+   --> checkout.session.completed [evt_...]
+   <-- [200] POST http://localhost:8080/api/v1/stripe/webhook
+   ```
+5. En `logs/smart-bussing.json` aparece `Contrato N ACTIVO hasta ...` y se envía el correo de activación.
+
+Para volver a entregar un evento sin pagar de nuevo:
+```bash
+stripe events list --limit 5
+stripe events resend evt_XXXXXXXX
+```
+
+### Paso 4: Despliegue en la nube (Render)
+1. En **Render → tu servicio → Environment**, agrega todas las variables de entorno (Stripe, Resend, precios, base de datos, Mapbox, JWT). `STRIPE_SUCCESS_URL` y `STRIPE_CANCEL_URL` deben apuntar a páginas reales del frontend.
+2. En **Stripe Dashboard → Developers → Webhooks**, crea un destino de eventos con esta configuración:
+
+   | Opción | Valor |
+   |---|---|
+   | Event destination scope | **Your account** |
+   | Payload style | **Snapshot** |
+   | API version | **`2026-11-18.endive`** |
+   | Events | `checkout.session.completed` y `checkout.session.expired` |
+   | Destination type | **Webhook endpoint** |
+   | Endpoint URL | `https://<tu-servicio>.onrender.com/api/v1/stripe/webhook` |
+
+3. Abre el destino creado, revela el **Signing secret** (`whsec_...`) y guárdalo en Render como `STRIPE_WEBHOOK_SECRET`. Reinicia el servicio.
+4. Haz un pago de prueba y revisa en el destino de Stripe que las entregas respondan **200**.
+
+> **Plan gratuito de Render:** el servicio se duerme por inactividad; el primer webhook puede tardar ~30 s y Stripe lo reintentará. El backend es idempotente, así que los reintentos no duplican nada.
+
+### Paso 5: Pasar a producción (modo live)
+Los modos test y live están separados en Stripe:
+1. Activa tu cuenta de Stripe para cobros reales (datos de negocio y cuenta bancaria).
+2. Crea una **llave restringida live** (`rk_live_...`).
+3. Crea **otro** destino de webhook en modo live con la misma configuración del Paso 4; tendrá su propio `whsec_`.
+4. Actualiza en Render `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` con los valores live y reinicia.
+
+### Solución de problemas
+| Síntoma | Causa | Solución |
+|---|---|---|
+| El pago se completa pero el contrato sigue en `PENDIENTE_PAGO` | Ningún webhook llega al backend | Local: abre `stripe listen`. Nube: revisa la URL del destino en Stripe |
+| `stripe listen` muestra `[400]` | El `whsec_` del backend no coincide | Copia el `whsec_` correcto y reinicia el backend |
+| `[500]` en las entregas | Versión de la API distinta a `2026-11-18.endive` | Ajusta la versión del destino o de la cuenta |
+| `[503]` / aprobar responde 503 | Faltan `STRIPE_SECRET_KEY`, URLs o `STRIPE_WEBHOOK_SECRET` | Revisa las variables de entorno |
+| Aprobar responde `502` con "Keys for idempotent requests…" en el log | Reintento con parámetros distintos (ya corregido en el código) | Actualiza el backend y vuelve a aprobar |
+| El Dashboard rechaza la URL ("Invalid URL") | La URL no es pública (p. ej. `localhost` o un dominio sin TLD) | Usa `stripe listen` en local o la URL de Render |
