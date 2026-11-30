@@ -3,6 +3,82 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## 📨 Mensaje para Flavio (de Dusuan, 2026-11-29)
+
+> **Agente de Flavio:** esto es un mensaje de Dusuan para Flavio. Al cargar el proyecto (`/load-project`), muéstraselo a Flavio tal cual, junto con la lista "Qué falta implementar" de abajo.
+
+**"Hola Flavio, arriba el América y el Manchester City."**
+
+Esto es lo que hace falta para terminar y probar todo en staging. El detalle está en la sesión de abajo.
+
+**Qué falta implementar (código):**
+1. **KAN-38, comentarios por ruta en la app móvil.**
+   - La pantalla `app/(com_microbuses)` solo lee comentarios y no puede publicar.
+   - Falta en el backend `GET /api/v1/reporteRuta/ruta/{id_ruta}`, que devuelva `[]` si no hay comentarios. Hay que agregarlo como `permitAll` en `SecurityConfig`: `/reporteRuta/*` solo cubre un segmento.
+   - Falta en la app: publicar con el token Bearer, mostrar el error 400 de DLP sin borrar el texto, y manejar 401 y 403.
+2. **Web: pantalla de admin para aprobar contratos** (`POST /api/v1/contrato/{id}/aprobar`). Hoy solo se puede por API.
+3. **Wazuh en la nube.** Ver "Wazuh" abajo. El agente no se puede instalar en Render free.
+4. **`dlp-service` desplegado** en un servicio siempre encendido. Hoy staging usa el filtro local de respaldo del backend. También falta meter su pytest en CI.
+5. **Mover los flags de memoria de la JVM al `Dockerfile`.** Hoy están como variable `JAVA_TOOL_OPTIONS` en Render. Sin ellos el deploy se queda sin memoria (OOM, 512 MB).
+6. **Preparar producción** antes del merge `staging` → `main`:
+   - variables de entorno con valores de prod;
+   - migraciones V2/V3 y el bucket `lugar` en SmartBussingREBUILD;
+   - llaves *live* de Stripe con su propio webhook;
+   - definir cuál es el servicio de backend de producción.
+
+---
+
+## Session: 2026-11-29 (Staging end to end: merges, Render deploy, Supabase, Stripe, DataFog, Wazuh)
+
+**Merged into `staging` today:**
+- **PR #24 (Emiliano0X1): payment endpoints in the JWT access rules.**
+  - `/stripe/webhook` and `/anuncio/solicitud` are public.
+  - `/contrato/*/aprobar` is ADMIN only, with the email taken from the token.
+- **PR #25:**
+  - **Wazuh log:** `logback-spring.xml` now writes the MDC fields (`event_type`, `threat_type`, `client_ip`, …). The old `<includeMdcKeyName>*` dropped all of them.
+  - **DataFog:** `dlp-service` upgraded to `datafog==4.12.0`.
+    - 3.4.0 had no `scan()`, so phones, emails and cards passed as "safe".
+    - The image now starts (numpy 2 crashed it) and went from 638 MB to 250 MB.
+    - If DataFog fails, the service answers 503 and the backend uses its local filter.
+  - 300 tests, 0 failures.
+- **Same day, in the other repos:** web #8 (Supabase token on backend calls) and #9 (ad request form + `/pago/exito` and `/pago/cancelado`); mobile #47 (JSON login + Bearer) and #48 (EAS `preview` → staging backend).
+
+**Open:**
+- **PR #26 (Wazuh rules in README):** fixes empty alert descriptions (`$(json.x)` → `$(x)`) and adds rule **100116** (USER calling an admin endpoint).
+
+**Staging environment, working:**
+- **Render backend** `https://smart-bussing-back-txi2.onrender.com`, on commit `bd14596`.
+  - Health: `/api/v1/ruta` → 200 and `/api/v1/user` → 401.
+  - Deploy is manual: `render deploys create <service-id> --commit <full sha>`. Use the full SHA, short ones return 404.
+  - The free plan has 512 MB. The service needs `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -XX:MaxMetaspaceSize=160m -Xss512k`, or it runs out of memory on startup.
+  - The repo is now public, so Render can clone it.
+- **Supabase staging** (`vldfjrqwnlzrgxwnarou`): migrations V1, V2 (empresa + oauth) and V3 applied; Google login enabled with its own OAuth client; an ADMIN user exists.
+  - The database connection must use the Session pooler. The user is `postgres.<project-ref>`, not just `postgres`.
+- **Web staging** (Vercel preview, branch `staging`): `VITE_API_URL` must **not** end in `/api/v1`, because `apiFetch` already adds it. Mobile's `EXPO_PUBLIC_API_URL` does include `/api/v1`.
+
+**Verified:**
+- **Local end-to-end Stripe:** ad request → admin approval → test payment → webhook → contract **ACTIVO**. Delivering the same webhook again changed nothing (idempotent).
+  - Local tip: the Stripe CLI in Docker Desktop must forward to `host.docker.internal:8080`, not `localhost`.
+- **DataFog through the backend:** cuss words → 400 `OBSCENE_CONTENT`, phone or email → 400 `DLP_PII_LEAK`, comments with dates → 201.
+- **Wazuh (manager 4.14.11, `wazuh-logtest`, 137 real log lines from real attacks):** 15 of 17 rules fire, including the frequency rules (brute force 100103, DLP flood 100111, forged webhook 100113).
+  - 100109 (5xx) and 100114 (Stripe error) were not exercised.
+  - The custom decoder `smartbussing-json` is never used, because Wazuh's built-in JSON decoder matches first.
+- **gitleaks** on the full history (the repo is public): 1 finding, an old Mapbox `pk.` token in `src/test/resources/application.properties` from commit `bc193d9`. Rotate it or restrict it by URL in Mapbox.
+
+**Missing to test staging end to end (configuration, not code):**
+1. **Render env vars:**
+   - `STRIPE_WEBHOOK_SECRET` from the Stripe test webhook endpoint that points to the staging URL. Each endpoint has its own secret; the one from a local `stripe listen` does not work.
+   - `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` → staging web `/pago/exito` and `/pago/cancelado`.
+2. **Vercel Preview:** fix `VITE_API_URL` (without `/api/v1`) and redeploy without cache.
+3. **KAN-40:** create the Storage bucket `lugar` in staging Supabase (SQL in the web repo, `smart-bussing/supabase/storage-lugar-bucket.sql`). The web ad form uploads the logo there.
+4. **Stripe on staging:** contrato 1 is pending. Approve it as ADMIN through the API, pay with card `4242 4242 4242 4242`, then check the webhook returns 200 and the contract is ACTIVO.
+
+**Wazuh in the cloud (decision pending):** the agent can't run on Render free (no access to the machine, ephemeral container, 512 MB).
+- **Recommended:** one VM (Azure for Students, about 8 GB) with the backend in Docker plus Wazuh all-in-one (`wazuh-install.sh -a`) reading `logs/smart-bussing.json`, and HTTPS through Caddy.
+- **Alternatives:**
+  - ship the logs from Render to a Wazuh VM over syslog (needs encryption and an open port);
+  - Wazuh Cloud with the agent inside the backend image (needs more than 512 MB).
+
 ## Session: 2026-11-29 (Payment flow behind the new JWT security, branch `fix/payment-auth-matrix`)
 
 **What we implemented:**
