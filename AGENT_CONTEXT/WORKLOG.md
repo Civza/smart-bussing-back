@@ -3,6 +3,45 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## Session: 2026-11-30 (Full local demo guide: Wazuh in the terminal, Postman, emergency local DB, agent skill)
+
+**Request:** Make `docs/LOCAL_DEMO.md` a complete, step-by-step local guide for a teammate (Windows): backend, web, app, DataFog, Stripe, live logs and Wazuh alerts. Also an agent skill to follow it, and an emergency local DB with the seed the tests need.
+
+**What changed (branch `docs/local-demo-completa`, from `feature/KAN-38-comentarios-ruta`):**
+- `docs/LOCAL_DEMO.md`:
+  - RAM section: close unused apps, emulator RAM to 2–3 GB, Docker 4–6 GB.
+  - Mapbox note: the old token is revoked, use the Default public token.
+  - DB through the Session pooler `aws-1-us-east-1` with the user `postgres.<ref>`.
+  - Section 6, live logs: PowerShell `Get-Content -Wait | ConvertFrom-Json`.
+  - Section 7, Wazuh alerts in a terminal (rule, level, description), no dashboard (too heavy for a laptop).
+  - Section 8, Postman.
+  - Section 11, emergency local DB.
+  - 10 new troubleshooting rows.
+- Wazuh:
+  - `docker-compose-wazuh.yml` (project `smart-bussing-wazuh`, `wazuh/wazuh-manager:4.14.11`).
+  - `wazuh/config/etc/` with `ossec.conf` (`<localfile>` json of the backend log), the decoder and `local_rules.xml` (17 rules, 100100–100116, from PR #26).
+- `postman/SmartBussing-local.postman_collection.json`: 18 requests, with variables and status tests.
+- Emergency DB:
+  - `docker-compose-localdb.yml`: `db` on :5435 for the demo; `testdb` on :5433 with profile `test`, like CI.
+  - `database/local/`: Supabase stubs; init scripts (schema + V1–V3); seed with the 8 real routes (KAN-41) and 2 local users, `admin@local.test` and `usuario@local.test`.
+- Skill `.claude/skills/smart-bussing-local-demo/SKILL.md`, plus `/local-demo` in `AGENT_CONTEXT/CLAUDE.md`.
+- `.gitignore`: `.claude/worktrees/` and `.claude/settings.local.json`.
+
+**Verified (Linux, 2026-11-30):**
+- Wazuh live: SQLi 100106, XSS 100108, path traversal 100107, bad webhook 100112, failed login 100102, rate limit 100105. `wazuh-logtest` with real DataFog lines → 100110.
+- Emergency DB:
+  - backend validates the schema; `/ruta` → 8; admin login gives ADMIN; comment → 201; route 45 → 403;
+  - `./mvnw test` against `testdb`: 308 tests, 0 failures.
+- The PowerShell commands were **not** tested on Windows.
+
+**Open items:**
+- KAN-42: Redirect URL `http://localhost:5173/**` on staging.
+- KAN-43: inspect the JSON body in `SecurityAuditFilter`.
+- Rule 100103 did not fire in local tests: the rate limiter cuts the 6th login.
+- Mapbox token on Render, the GitHub secret and EAS.
+- Web admin screen to approve contracts.
+- Wazuh dashboard on a cloud VM.
+
 ## 📨 Mensaje para Juan (2026-11-29)
 
 > **Agente de Juan:** muéstrale este mensaje a Juan al leer el worklog.

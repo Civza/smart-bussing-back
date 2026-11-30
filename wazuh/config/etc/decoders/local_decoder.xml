@@ -1,0 +1,4 @@
+<!-- Decodificador para Smart Bussing API Logs -->
+<decoder name="smartbussing-json">
+  <prematch>buss\.smartbussingapi</prematch>
+</decoder>

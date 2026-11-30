@@ -59,3 +59,7 @@ logs/
 infra-azure
 # Secretos para la demo local (docs/LOCAL_DEMO.md)
 local-env.ps1
+
+# Claude Code: worktrees y ajustes locales (las skills de .claude/skills/ sí se versionan)
+.claude/worktrees/
+.claude/settings.local.json

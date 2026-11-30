@@ -1,0 +1,164 @@
+<group name="smartbussing,web,">
+
+  <!-- 100100: Regla Base para la API de Smart Bussing -->
+  <rule id="100100" level="0">
+    <field name="logger_name">^buss\.smartbussingapi</field>
+    <description>Evento generado por Smart Bussing API</description>
+  </rule>
+
+  <!-- 100101: Acceso Web Exitoso (HTTP 200 / 201) -->
+  <rule id="100101" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event_type">^access_success$</field>
+    <description>Smart Bussing: Petición procesada exitosamente [$(http_method) $(request_uri)]</description>
+  </rule>
+
+  <!-- 100102: Fallo de Autenticación (HTTP 401) -->
+  <rule id="100102" level="5">
+    <if_sid>100100</if_sid>
+    <field name="http_status">^401$</field>
+    <field name="event_type">^auth_failure$</field>
+    <description>Smart Bussing: Fallo de autenticación / Credenciales inválidas desde IP $(client_ip)</description>
+    <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,</group>
+  </rule>
+
+  <!-- 100103: Ataque de Fuerza Bruta en Login (5 fallos en 2 minutos) -->
+  <rule id="100103" level="10" frequency="5" timeframe="120">
+    <if_matched_sid>100102</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Smart Bussing ALERTA: Múltiples fallos de autenticación desde IP $(client_ip) (Posible ataque de Fuerza Bruta)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <!-- 100104: Recurso Bloqueado / Acceso Denegado (HTTP 403) -->
+  <rule id="100104" level="7">
+    <if_sid>100100</if_sid>
+    <field name="http_status">^403$</field>
+    <field name="event_type">^resource_forbidden$</field>
+    <description>Smart Bussing: Acceso denegado a recurso inactivo o bloqueado [$(request_uri)] desde IP $(client_ip)</description>
+    <group>access_denied,</group>
+  </rule>
+
+  <!-- 100116: Usuario sin rol ADMIN intentando un endpoint de administración -->
+  <rule id="100116" level="8">
+    <if_sid>100100</if_sid>
+    <field name="event_type">^security_alert$</field>
+    <field name="threat_type">^unauthorized_admin_access$</field>
+    <description>Smart Bussing ALERTA: Usuario $(user_email) sin rol ADMIN intentó $(http_method) $(request_uri) desde IP $(client_ip)</description>
+    <mitre>
+      <id>T1078</id>
+    </mitre>
+    <group>access_denied,privilege_escalation,</group>
+  </rule>
+
+  <!-- 100105: Tasa de Peticiones Excedida / Rate Limit (HTTP 429) -->
+  <rule id="100105" level="8">
+    <if_sid>100100</if_sid>
+    <field name="http_status">^429$</field>
+    <field name="event_type">^rate_limit_exceeded$</field>
+    <description>Smart Bussing ALERTA: Rate limit excedido desde IP $(client_ip) en URI $(request_uri)</description>
+    <mitre>
+      <id>T1499</id>
+    </mitre>
+    <group>dos_attack,</group>
+  </rule>
+
+  <!-- 100106: Intento de Inyección SQL Detectado (Crítico) -->
+  <rule id="100106" level="12">
+    <if_sid>100100</if_sid>
+    <field name="threat_type">^SQL_INJECTION$</field>
+    <description>Smart Bussing ALERTA CRÍTICA: Intento de SQL Injection bloqueado desde IP $(client_ip) en $(request_uri)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>sqli,attack,</group>
+  </rule>
+
+  <!-- 100107: Intento de Path Traversal Detectado (Crítico) -->
+  <rule id="100107" level="12">
+    <if_sid>100100</if_sid>
+    <field name="threat_type">^PATH_TRAVERSAL$</field>
+    <description>Smart Bussing ALERTA CRÍTICA: Intento de Path Traversal bloqueado desde IP $(client_ip) en $(request_uri)</description>
+    <mitre>
+      <id>T1083</id>
+    </mitre>
+    <group>path_traversal,attack,</group>
+  </rule>
+
+  <!-- 100108: Intento de Cross-Site Scripting (XSS) Detectado -->
+  <rule id="100108" level="10">
+    <if_sid>100100</if_sid>
+    <field name="threat_type">^XSS_ATTACK$</field>
+    <description>Smart Bussing ALERTA: Intento de ataque XSS bloqueado desde IP $(client_ip) en $(request_uri)</description>
+    <mitre>
+      <id>T1059.007</id>
+    </mitre>
+    <group>xss,attack,</group>
+  </rule>
+
+  <!-- 100109: Error Interno del Servidor (HTTP 500) -->
+  <rule id="100109" level="5">
+    <if_sid>100100</if_sid>
+    <field name="http_status">^50[0-9]$</field>
+    <description>Smart Bussing: Error interno del servidor (HTTP $(http_status)) en $(request_uri)</description>
+  </rule>
+
+  <!-- 100110: Violación de DLP / Contenido Obsceno en Comentarios (DataFog Core) -->
+  <rule id="100110" level="10">
+    <if_sid>100100</if_sid>
+    <field name="threat_type">^OBSCENE_CONTENT|DLP_PII_LEAK$</field>
+    <description>Smart Bussing ALERTA DLP: Contenido obsceno o fuga de datos detectada en comentario por DataFog desde IP $(client_ip) [Ruta $(route_id), Usuario: $(user_email)]</description>
+    <mitre>
+      <id>T1059</id>
+    </mitre>
+    <group>dlp,content_moderation,datafog,</group>
+  </rule>
+
+  <!-- 100111: Reincidencia o Flood de Comentarios Ofensivos (3 intentos en 120s) -->
+  <rule id="100111" level="12" frequency="3" timeframe="120">
+    <if_matched_sid>100110</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Smart Bussing ALERTA CRÍTICA: Múltiples intentos repetidos de envío de comentarios ofensivos desde IP $(client_ip)</description>
+    <group>dlp,abuse,flood,</group>
+  </rule>
+
+  <!-- 100112: Webhook de Stripe con firma inválida (posible evento de pago falsificado) -->
+  <rule id="100112" level="10">
+    <if_sid>100100</if_sid>
+    <field name="request_uri">^/api/v1/stripe/webhook$</field>
+    <field name="http_status">^400$</field>
+    <description>Smart Bussing ALERTA PAGOS: Webhook de Stripe con firma inválida desde IP $(client_ip) (posible evento de pago falsificado)</description>
+    <mitre>
+      <id>T1565</id>
+    </mitre>
+    <group>payments,stripe,attack,</group>
+  </rule>
+
+  <!-- 100113: Múltiples webhooks falsificados (3 en 5 minutos) -->
+  <rule id="100113" level="12" frequency="3" timeframe="300">
+    <if_matched_sid>100112</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Smart Bussing ALERTA CRÍTICA: Múltiples webhooks de Stripe con firma inválida desde IP $(client_ip)</description>
+    <group>payments,stripe,attack,flood,</group>
+  </rule>
+
+  <!-- 100114: Error del proveedor de pagos (Stripe) -->
+  <rule id="100114" level="7">
+    <if_sid>100100</if_sid>
+    <field name="event_type">^stripe_error$</field>
+    <description>Smart Bussing: Stripe rechazó la creación del pago del contrato $(contrato_id)</description>
+    <group>payments,stripe,</group>
+  </rule>
+
+  <!-- 100115: Fallo de envío de correo transaccional (Resend) -->
+  <rule id="100115" level="4">
+    <if_sid>100100</if_sid>
+    <field name="event_type">^email_send_failed$</field>
+    <description>Smart Bussing: Fallo al enviar correo transaccional (lugar $(lugar_id))</description>
+    <group>email,resend,</group>
+  </rule>
+
+</group>
