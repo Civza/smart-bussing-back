@@ -16,4 +16,7 @@ public interface ReporteRutaRepository extends JpaRepository<ReporteRuta, Intege
     @Query(value = "SELECT rr FROM ReporteRuta rr JOIN rr.ruta r WHERE r.nombreRuta = :routeName")
     List<ReporteRuta> getReporteRutasByRouteName(@Param("routeName") String routeName);
 
+    // No timestamp column: ids come from a sequence with allocationSize = 1, so id order is creation order.
+    List<ReporteRuta> findByRutaIdRutaOrderByIdReporteRutaDesc(Integer idRuta);
+
 }

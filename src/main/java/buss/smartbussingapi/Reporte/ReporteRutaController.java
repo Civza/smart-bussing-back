@@ -55,6 +55,12 @@ public class ReporteRutaController {
         );
     }
 
+    @GetMapping("/ruta/{id_ruta}")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<List<ComentarioRutaDTO>> getComentariosByRuta(@PathVariable("id_ruta") int idRuta) {
+        return new ApiResponse<>("Route comments retrieved", reporteRutaService.getComentariosByRuta(idRuta), null);
+    }
+
     @PostMapping("/{id_ruta}")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ReporteRuta> createNewReporteRuta(

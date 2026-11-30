@@ -45,6 +45,17 @@ public class ReporteRutaService {
         return reportes;
     }
 
+    // KAN-38: unlike getReportesRutaByRouteName, a route without comments is a normal empty list;
+    // only a route that doesn't exist is a 404.
+    public List<ComentarioRutaDTO> getComentariosByRuta(int idRuta) {
+        if (!rutaRepository.existsById(idRuta)) {
+            throw new NotFoundException("Route with ID " + idRuta + " not found");
+        }
+        return reporteRutaRepository.findByRutaIdRutaOrderByIdReporteRutaDesc(idRuta).stream()
+                .map(ComentarioRutaDTO::de)
+                .toList();
+    }
+
     public ReporteRuta getReporteRutaById(int idReporteRuta) {
         return reporteRutaRepository.findById(idReporteRuta)
                 .orElseThrow(() -> new NotFoundException("Report with ID " + idReporteRuta + " not found"));
