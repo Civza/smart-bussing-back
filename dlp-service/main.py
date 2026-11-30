@@ -1,6 +1,6 @@
 import os
 from typing import List, Optional
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from better_profanity import profanity
 
@@ -9,6 +9,13 @@ try:
     DATAFOG_AVAILABLE = True
 except ImportError:
     DATAFOG_AVAILABLE = False
+
+# Solo tipos que exponen a una persona. DATE, ZIP_CODE o PERSON bloquearian comentarios normales
+# ("sale el 2026-11-29", "parada 22000") con el motor regex de DataFog.
+PII_ENTITY_TYPES = [
+    "EMAIL", "PHONE", "CREDIT_CARD", "SSN", "IP_ADDRESS",
+    "API_KEY", "BEARER_TOKEN", "JWT", "PRIVATE_KEY", "CREDENTIAL_URI",
+]
 
 app = FastAPI(
     title="Smart Bussing DLP & Content Moderation Service",
@@ -64,20 +71,23 @@ def scan_text(request: ScanRequest):
 
     # 2. DLP con DataFog Core: Detección y Anonimización de PII
     # Evita que usuarios expongan números telefónicos, correos de terceros o tarjetas en reportes públicos
-    if DATAFOG_AVAILABLE:
-        try:
-            findings = datafog.scan(text)
-            if findings and len(findings) > 0:
-                masked = datafog.transform(text, action="redact")
-                return ScanResponse(
-                    is_safe=False,
-                    violation_type="DLP_PII_LEAK",
-                    detected_terms=[str(f) for f in findings],
-                    anonymized_text=str(masked)
-                )
-        except Exception as e:
-            # Fallback en caso de error interno del motor DataFog
-            pass
+    # Si DataFog falla, 503: DlpValidationService (Spring) aplica entonces su filtro local.
+    # Responder "seguro" aqui dejaba pasar telefonos y correos sin revisar.
+    if not DATAFOG_AVAILABLE:
+        raise HTTPException(status_code=503, detail="DataFog no disponible")
+    try:
+        findings = datafog.scan(text, entity_types=PII_ENTITY_TYPES).entities
+        if findings:
+            masked = datafog.redact(text, entity_types=PII_ENTITY_TYPES).redacted_text
+            return ScanResponse(
+                is_safe=False,
+                violation_type="DLP_PII_LEAK",
+                # Solo el tipo: el texto detectado es el dato sensible y la respuesta se registra en logs
+                detected_terms=sorted({f.type for f in findings}),
+                anonymized_text=masked
+            )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Error interno del motor DataFog")
 
     return ScanResponse(
         is_safe=True,

@@ -40,7 +40,7 @@ def anonymize_csv_export(input_path: str, output_path: str):
             # 1. Anonimizar PII de correo si existe
             if "email" in row and row["email"]:
                 if DATAFOG_AVAILABLE:
-                    row["email"] = datafog.transform(row["email"], action="redact")
+                    row["email"] = datafog.sanitize(row["email"])
                 else:
                     parts = row["email"].split("@")
                     row["email"] = f"***@{parts[-1]}" if len(parts) > 1 else "***"
@@ -48,7 +48,7 @@ def anonymize_csv_export(input_path: str, output_path: str):
             # 2. Anonimizar texto de comentario (descripcion) contra PII / telefonos
             if "descripcion" in row and row["descripcion"]:
                 if DATAFOG_AVAILABLE:
-                    row["descripcion"] = datafog.transform(row["descripcion"], action="redact")
+                    row["descripcion"] = datafog.sanitize(row["descripcion"])
 
             writer.writerow(row)
 
