@@ -3,7 +3,9 @@
 Guía para correr y probar todo en local: **backend**, **DLP (DataFog)**, **web**, **app móvil**, **Stripe CLI**, **logs en vivo** y **alertas de Wazuh**.
 La base de datos y el login con Google usan **Supabase staging** (si staging no está disponible, ver la sección 11: base local de emergencia). No se toca nada de Render ni de Vercel.
 
-> **Con un agente de IA:** la skill `.claude/skills/smart-bussing-local-demo/SKILL.md` sigue esta guía paso por paso y verifica cada paso (en Claude Code se carga sola; en otros agentes, pídele que lea ese archivo).
+> **Para presentar en vivo (sin IA):** usa `docs/DEMO_PRESENTACION.md`: terminales, qué escribir, qué debe verse y plan B.
+>
+> **Con un agente de IA:** la skill `.claude/skills/smart-bussing-local-demo/SKILL.md` prepara todo con esta guía, lo verifica y **ensaya contigo** la hoja de presentación, para que el día de la demo no necesites al agente (en Claude Code se carga sola; en otros agentes, pídele que lea ese archivo).
 
 ```
  Teléfono (app) ──┐                       ┌── DataFog DLP  :8000 (Docker)
@@ -217,6 +219,8 @@ curl.exe -s -o NUL "http://localhost:8080/api/v1/ruta?f=../../etc/passwd"       
 curl.exe -s -o NUL -X POST http://localhost:8080/api/v1/stripe/webhook -H "Stripe-Signature: t=1,v1=bad" -d "{}"   # 100112 (nivel 10)
 ```
 Varios logins fallidos seguidos disparan **100102** (nivel 5) y, al pasar el límite, **100105** (rate limit, nivel 8).
+
+> Las inyecciones se detectan **solo en la URL** (`SecurityAuditFilter`). Escritas en un formulario de la app o la web (comentario, login) **no** generan alerta: van en el cuerpo de la petición (pendiente en KAN-43). Para probarlas usa la URL, el navegador o Postman (carpeta 4).
 
 Notas:
 - Si cambias algo en `wazuh/config/`, recrea el contenedor: `docker compose -f docker-compose-wazuh.yml up -d --force-recreate` (`restart` **no** vuelve a copiar la configuración).

@@ -3,6 +3,22 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## Session: 2026-11-30 (Presentation sheet; skill prepares and rehearses for a no-AI demo)
+
+**Request:** The skill's goal is to set everything up beforehand so that **no AI is used during the presentation**.
+
+**What changed (branch `docs/demo-presentacion`, from `staging` `02644b4`):**
+- New `docs/DEMO_PRESENTACION.md` (human-only): 5-terminal layout (backend, Stripe, logs, Wazuh, Metro), the windows to open, a 2-minute final check (refresh tokens, they last 1 h), 4 demos with what to type and what each terminal shows, a plan-B table, shutdown.
+- Skill `smart-bussing-local-demo` reworked:
+  - goal and 4 phases (prepare → verify → guided rehearsal where the person runs everything → hand-off where the person restarts it alone);
+  - new rule: nothing may depend on the agent (no agent background processes; any command used must be written in the guide or the sheet);
+  - hand-off checklist;
+  - notes: injections are detected only in the URL; frequency rules count exactly.
+- `docs/LOCAL_DEMO.md`: link to the sheet; note that injections are detected only in the URL (forms do not alert, KAN-43).
+- `AGENT_CONTEXT/CLAUDE.md`: `/local-demo` description updated.
+
+**Verified:** rule 100113 fires on the 3rd fake webhook within 5 min (live, Wazuh 4.14.11), so the sheet's "3 in a row" is correct.
+
 ## Session: 2026-11-30 (Full local demo guide: Wazuh in the terminal, Postman, emergency local DB, agent skill)
 
 **Request:** Make `docs/LOCAL_DEMO.md` a complete, step-by-step local guide for a teammate (Windows): backend, web, app, DataFog, Stripe, live logs and Wazuh alerts. Also an agent skill to follow it, and an emergency local DB with the seed the tests need.

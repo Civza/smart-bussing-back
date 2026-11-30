@@ -9,8 +9,8 @@ when working on Smart Bussing API.
   a summary of the current state, what was in progress, and the next step. Do NOT write code
   until explicitly approved.
 
-- `/local-demo`: Levantar y probar todo en local siguiendo `docs/LOCAL_DEMO.md`. Lee y sigue
-  `.claude/skills/smart-bussing-local-demo/SKILL.md` (pre-vuelo, verificación por paso, reglas de secretos y DB).
+- `/local-demo`: Preparar, verificar y ensayar la demo local (`docs/LOCAL_DEMO.md`) para que la persona la presente
+  sin IA con `docs/DEMO_PRESENTACION.md`. Lee y sigue `.claude/skills/smart-bussing-local-demo/SKILL.md`.
 
 - `/review-code`: Review recently written code with a strict senior developer mindset. Evaluate:
   1) Bugs / Edge cases, 2) Compliance with `CLAUDE.md`, 3) Simplification (over-engineering),

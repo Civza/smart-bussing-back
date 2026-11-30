@@ -1,11 +1,21 @@
 ---
 name: smart-bussing-local-demo
-description: Levanta y prueba Smart Bussing completo en local (backend, DataFog, web, app móvil, Stripe CLI, logs en vivo y alertas de Wazuh en la terminal) siguiendo docs/LOCAL_DEMO.md paso por paso, verificando cada paso antes de seguir. Úsala cuando pidan "levantar todo en local", "la demo local", "probar todo", "correr el proyecto en mi laptop", o probar comentarios/DataFog, Stripe, logs o Wazuh en local.
+description: Prepara, verifica y ENSAYA la demo local de Smart Bussing (backend, DataFog, web, app móvil, Stripe CLI, logs en vivo y alertas de Wazuh en la terminal) siguiendo docs/LOCAL_DEMO.md, para que la persona la presente después SIN IA usando docs/DEMO_PRESENTACION.md. Úsala cuando pidan "levantar todo en local", "la demo local", "probar todo", "correr el proyecto en mi laptop", o probar comentarios/DataFog, Stripe, logs o Wazuh en local.
 ---
 
-# Demo local de Smart Bussing (paso por paso)
+# Demo local de Smart Bussing: preparar y ensayar para presentar sin IA
 
-La fuente de verdad es **`docs/LOCAL_DEMO.md`**. Léela completa antes de empezar y síguela **en orden**. Esta skill dice cómo ejecutarla con un agente: qué revisar antes, qué verificar después de cada paso y qué hacer si algo falla.
+**Objetivo:** dejar todo instalado, configurado, probado y **ensayado**, para que el día de la presentación **la persona lo levante y lo presente sola, sin ningún agente de IA**. Tú preparas y verificas; la persona presenta.
+
+Documentos:
+- **`docs/LOCAL_DEMO.md`**: la guía de instalación y configuración (fuente de verdad). Léela completa y síguela **en orden**.
+- **`docs/DEMO_PRESENTACION.md`**: la hoja que la persona usa en vivo (terminales, qué escribir, qué debe verse, plan B). Todo lo que la persona necesite el día de la demo **tiene que estar ahí**, no en tu memoria ni en este chat.
+
+## Fases
+1. **Preparar** (secciones 0–8 de la guía): instalar, configurar archivos (`local-env.ps1`, `.env.local`, `.env` de la app) y levantar cada servicio.
+2. **Verificar**: la tabla "Pasos y verificación" de abajo, paso por paso.
+3. **Ensayo guiado**: la persona ejecuta **ella misma** cada paso de `docs/DEMO_PRESENTACION.md`, en sus propias terminales. Tú solo observas, explicas y corriges. No ejecutes la demo por ella.
+4. **Entrega**: la persona apaga todo y lo vuelve a levantar **sola** siguiendo la hoja, de principio a fin. Si se atora, el problema está en la hoja: corrígela y repitan. Termina cuando lo logre sin ayuda.
 
 ## Reglas (no negociables)
 
@@ -15,7 +25,8 @@ La fuente de verdad es **`docs/LOCAL_DEMO.md`**. Léela completa antes de empeza
 4. **Stripe solo en modo test:** rechaza cualquier llave que no empiece con `sk_test_` o `rk_test_`.
 5. **No borres** volúmenes ni contenedores que no hayas creado tú en esta sesión. `down -v` solo sobre `smart-bussing-localdb` y solo si el usuario lo acepta.
 6. Sin `git push` ni merges sin que el usuario lo pida.
-7. Si un paso falla, **detente**: busca el síntoma en la sección 10 ("Solución de problemas"), aplica la solución y vuelve a verificar. No sigas al siguiente paso con uno roto.
+7. **Nada puede depender de ti el día de la demo.** Los servicios deben correr en terminales que la persona abrió (no en procesos en segundo plano de tu sesión, que mueren al cerrarla). Si usaste un comando o un ajuste que no está en la guía ni en la hoja, **agrégalo** a `docs/LOCAL_DEMO.md` o `docs/DEMO_PRESENTACION.md` y avísale a la persona.
+8. Si un paso falla, **detente**: busca el síntoma en la sección 10 ("Solución de problemas"), aplica la solución y vuelve a verificar. No sigas al siguiente paso con uno roto.
 
 ## 0. Antes de empezar (pre-vuelo)
 
@@ -66,6 +77,19 @@ Corre la colección `postman/SmartBussing-local.postman_collection.json` carpeta
 | Aprobar como ADMIN | 200 con `checkout_url` | Postman (consola) |
 | Pago con `4242 4242 4242 4242` | `stripe listen` muestra `[200]`; el contrato pasa a **ACTIVO** | Ventana de Stripe CLI, log `Contrato N ACTIVO hasta ...` |
 | Webhook falso ×3 | 400 | Wazuh 100112 y 100113 |
+
+> Las inyecciones (SQLi, XSS, path traversal) **solo se detectan en la URL** (`SecurityAuditFilter`). Escritas en un formulario de la app o la web **no** generan alerta (pendiente en KAN-43). En la demo se usan por URL o con Postman.
+>
+> Las reglas por frecuencia de Wazuh cuentan exactamente lo que dicen: por ejemplo, 100113 salta en el **3er** webhook falso en 5 min.
+
+## Antes de dar por terminado (checklist de entrega)
+
+- [ ] La persona levantó **todo** desde cero siguiendo `docs/DEMO_PRESENTACION.md` sin pedirte nada.
+- [ ] Sabe renovar los tokens (`userToken` con Login en Postman; `adminToken` desde la web). **Duran 1 hora**: se renuevan justo antes de presentar.
+- [ ] Sabe usar el plan B de la hoja (token vencido, emulador cerrado, Wazuh tardando, `whsec_` distinto, staging pausado).
+- [ ] Staging activo en Supabase (no pausado) o, si no, la base de emergencia ya probada.
+- [ ] `local-env.ps1`, `.env.local` y el `.env` de la app están completos en **su** máquina y fuera de Git.
+- [ ] Ensayaron las 4 demos de la hoja con resultado correcto.
 
 ## Al terminar
 
