@@ -28,6 +28,28 @@ Esto es lo que hace falta para terminar y probar todo en staging. El detalle est
 
 ---
 
+## Session: 2026-11-29 (KAN-38 comments per route + local demo manual)
+
+**What we implemented (tests first in both repos):**
+- **Backend** (branch `feature/KAN-38-comentarios-ruta`, commit `0c6ace8`): public `GET /api/v1/reporteRuta/ruta/{id_ruta}`.
+  - Returns `ComentarioRutaDTO` (`id_reporte_ruta`, `descripcion`, `likeRoute`, `autor`) newest first: no author email and no route geometry repeated per comment.
+  - `[]` when the route has no comments; 404 only when the route doesn't exist. Inactive routes are still readable (posting stays 403).
+  - `SecurityConfig`: added `/reporteRuta/ruta/*` to the public GET rule (`/reporteRuta/*` is one segment only).
+  - 3 service + 3 integration tests; full suite 306 green on H2; `verify` clean.
+- **Mobile** (branch `feature/KAN-38-comentarios`, commit `a26a44c`, worked in a separate worktree `smartBussing/SmartBussingMobile-KAN38` so the uncommitted `eas.json` change on `main` was left alone):
+  - `services/reportesApi.ts`, `types/reportes.ts`, `hooks/useComentariosRuta.ts`, `components/ComentarioCard.tsx`.
+  - The comments screen lists only the opened route's comments (loading / error / empty) and posts with the Bearer token: 201 refreshes, 400 shows DataFog's reason and keeps the text, 401 → login, 403 → route blocked.
+  - "Comentar" in the dashboard bottom sheet opens it with the route id. `busInfoCard` buttons not wired (that screen uses hard-coded sample data).
+  - Jest 25/25 (13 new).
+- **Docs:** `docs/LOCAL_DEMO.md`, manual to run the 5 services locally (backend, DLP, web, mobile, Stripe CLI) against Supabase staging.
+
+**Still in progress:**
+- Neither branch is pushed (per `CLAUDE.md`); PRs into `staging` pending.
+
+**Next steps by priority:**
+1. Run the local demo following `docs/LOCAL_DEMO.md`.
+2. Push both branches and open PRs into `staging`.
+
 ## Session: 2026-11-29 (Staging end to end: merges, Render deploy, Supabase, Stripe, DataFog, Wazuh)
 
 **Merged into `staging` today:**

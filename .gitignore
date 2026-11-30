@@ -57,3 +57,5 @@ __pycache__/
 logs/
 
 infra-azure
+# Secretos para la demo local (docs/LOCAL_DEMO.md)
+local-env.ps1

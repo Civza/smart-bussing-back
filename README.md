@@ -374,8 +374,8 @@ Ver `.env.example`. Sin `STRIPE_SECRET_KEY` los pagos quedan deshabilitados (HTT
 ```bash
 STRIPE_SECRET_KEY=rk_test_...          # llave restringida de Stripe (modo test)
 STRIPE_WEBHOOK_SECRET=whsec_...        # secreto del webhook (o el que imprime `stripe listen`)
-STRIPE_SUCCESS_URL=https://.../pago-exitoso?session_id={CHECKOUT_SESSION_ID}
-STRIPE_CANCEL_URL=https://.../pago-cancelado
+STRIPE_SUCCESS_URL=https://.../pago/exito?session_id={CHECKOUT_SESSION_ID}
+STRIPE_CANCEL_URL=https://.../pago/cancelado
 STRIPE_PRECIO_MENSUAL=49900            # centavos MXN, mínimo 1000
 STRIPE_PRECIO_TRIMESTRAL=129900
 STRIPE_PRECIO_ANUAL=449900

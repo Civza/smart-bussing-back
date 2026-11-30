@@ -92,7 +92,7 @@ int activar(...);
 - The Stripe CLI (`stripe listen`) prints its own `whsec_`, different from the Dashboard endpoint's.
 - A class whose constructor validates config and throws must be `final` (SpotBugs `CT_CONSTRUCTOR_THROW`).
 
-**Access rules:** every new endpoint must be added to `security/SecurityConfig.java`, which denies anything not listed. The webhook is `permitAll` because Stripe sends no JWT; its authentication is the `Stripe-Signature` HMAC. Admin endpoints read the caller from the verified token (`@AuthenticationPrincipal(expression = "claims['email']")`), never from a header.
+**Access rules:** every new endpoint must be added to `security/SecurityConfig.java`, which denies anything not listed. The webhook is `permitAll` because Stripe sends no JWT; its authentication is the `Stripe-Signature` HMAC. Admin endpoints read the caller from the verified token (`@AuthenticationPrincipal(expression = "claims['email']")`), never from a header. A matcher like `/reporteRuta/*` covers **one** path segment only: a nested path such as `/reporteRuta/ruta/{id}` needs its own entry (`/reporteRuta/ruta/*`), or it falls into `denyAll` and returns 401.
 
 **Receiving webhooks (local vs deployed):** Stripe only calls public HTTPS URLs, so each environment has its own route and its own `whsec_`.
 - Local: install the CLI (`winget install --id Stripe.StripeCli -e`), `stripe login`, then keep running
