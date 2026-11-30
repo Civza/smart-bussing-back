@@ -199,6 +199,43 @@ public class ReporteRutaControllerIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void shouldReturn400WhenCreateReporteWithBlankDescripcion() throws Exception {
+        Ruta ruta = rutaRepository.save(objectMapper.readValue("""
+                { "nombre_ruta": "Ruta Validacion" }
+                """, Ruta.class));
+        Usuario usuario = usuarioRepository.save(objectMapper.readValue("""
+                { "email": "val@test.com", "nombre": "Val User" }
+                """, Usuario.class));
+
+        mockMvc.perform(post("/api/v1/reporteRuta/" + ruta.getIdRuta())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenService.issueToken(usuario))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "descripcion": "   " }
+                                """))
+                .andExpect(status().isBadRequest());
+        org.junit.jupiter.api.Assertions.assertEquals(0, reporteRutaRepository.count());
+    }
+
+    @Test
+    void shouldReturn400WhenCreateReporteExceeds255Chars() throws Exception {
+        Ruta ruta = rutaRepository.save(objectMapper.readValue("""
+                { "nombre_ruta": "Ruta Largo" }
+                """, Ruta.class));
+        Usuario usuario = usuarioRepository.save(objectMapper.readValue("""
+                { "email": "long@test.com", "nombre": "Long User" }
+                """, Usuario.class));
+
+        String overLimit = "a".repeat(256);
+        mockMvc.perform(post("/api/v1/reporteRuta/" + ruta.getIdRuta())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenService.issueToken(usuario))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descripcion\":\"" + overLimit + "\"}"))
+                .andExpect(status().isBadRequest());
+        org.junit.jupiter.api.Assertions.assertEquals(0, reporteRutaRepository.count());
+    }
+
     private void guardarComentario(Ruta ruta, Usuario usuario, String descripcion) {
         ReporteRuta reporte = new ReporteRuta();
         reporte.setDescripcion(descripcion);
