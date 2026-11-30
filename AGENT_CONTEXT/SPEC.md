@@ -94,7 +94,7 @@ All sent through Resend after the DB commit; a send failure is logged (`email_se
 | POST | `/reporteRuta/{id_ruta}` | Creates a new incident report (any valid token; author = token) |
 | POST | `/parada` | Creates a new bus stop GeoJSON |
 | POST | `/anuncio/solicitud` | Public: submits an advertising request (Empresa contact + logo, Lugar + photo URLs, `plan`); creates a `PENDIENTE_APROBACION` contract |
-| POST | `/contrato/{id}/aprobar` | Admin (`X-User-Email`): creates the Stripe Checkout link, emails `payment_requested`, returns `checkout_url` |
+| POST | `/contrato/{id}/aprobar` | Admin (`Authorization: Bearer <JWT>`, role checked in `SecurityConfig`): creates the Stripe Checkout link, emails `payment_requested`, returns `checkout_url` |
 | POST | `/stripe/webhook` | Stripe only (signed with `Stripe-Signature`): activates (and emails `application_aprove`) or cancels contracts |
 
 ### Data model note

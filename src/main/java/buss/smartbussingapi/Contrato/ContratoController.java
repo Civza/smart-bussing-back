@@ -25,7 +25,6 @@ public class ContratoController {
     @PostMapping("/{id_contrato}/aprobar")
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<AprobacionResponse> aprobar(
-            // The email comes from the verified token; the old X-User-Email header could be forged.
             @AuthenticationPrincipal(expression = "claims['email']") String userEmail,
             @PathVariable("id_contrato") int idContrato) {
         roleAuthorizationService.requireAdmin(userEmail);

@@ -59,11 +59,10 @@ public class SecurityConfig {
                         .requestMatchers(GET, API + "/lugar", API + "/lugar/*").permitAll()
                         .requestMatchers(GET, API + "/reporteRuta", API + "/reporteRuta/*").permitAll()
                         .requestMatchers(API + "/viaje", API + "/viaje/**").permitAll()
-                        .requestMatchers(POST, API + "/interesado", API + "/registrarLugar").permitAll()
-                        .requestMatchers(POST, API + "/user", API + "/user/login").permitAll()
-                        .requestMatchers(POST, API + "/anuncio/solicitud").permitAll()
-                        // Stripe authenticates the webhook with its signature, checked in StripeCheckoutService
+                        .requestMatchers(POST, API + "/interesado", API + "/anuncio/solicitud").permitAll()
+                        // Called by Stripe, not by a user: no JWT. Authenticated by the Stripe-Signature HMAC instead.
                         .requestMatchers(POST, API + "/stripe/webhook").permitAll()
+                        .requestMatchers(POST, API + "/user", API + "/user/login").permitAll()
                         // Any signed-in user, acting only on themselves
                         .requestMatchers(GET, API + "/user/me").authenticated()
                         .requestMatchers(PATCH, API + "/user/me/name", API + "/user/me/password").authenticated()

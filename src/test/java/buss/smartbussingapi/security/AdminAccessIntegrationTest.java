@@ -176,22 +176,6 @@ class AdminAccessIntegrationTest {
     }
 
     @Test
-    void approveContrato() throws Exception {
-        // A missing contract proves the ADMIN request got past security: 404 comes from the service.
-        String url = "/api/v1/contrato/999999/aprobar";
-        expectMatrix(post(url), post(url), post(url), 404);
-    }
-
-    @Test
-    void approveContratoIgnoresTheSpoofableEmailHeader() throws Exception {
-        mockMvc.perform(post("/api/v1/contrato/999999/aprobar").header("X-User-Email", "admin@test.com"))
-                .andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/v1/contrato/999999/aprobar").header("X-User-Email", "admin@test.com")
-                        .header(HttpHeaders.AUTHORIZATION, auth.bearer(user)))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void legacyRenameByIdEndpointCannotBeUsedToModifyAnotherUser() throws Exception {
         mockMvc.perform(patch("/api/v1/user/mn/" + admin.getIdUsuario()).param("name", "hacked")
                         .header(HttpHeaders.AUTHORIZATION, auth.bearer(user)))

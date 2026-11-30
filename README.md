@@ -21,6 +21,7 @@ Basado en el informe de ciberseguridad empresarial del proyecto **Smart Bussing*
 - **Política 2 (Cifrado y Cabeceras de Seguridad):** Inyección de cabeceras de seguridad HTTP (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`) para forzar TLS y mitigar ataques Man-in-the-Middle y clickjacking.
 - **Política 3 (Resiliencia y Monitoreo SIEM):** Trazabilidad estructurada de eventos de seguridad y control de tasa (Rate Limiting) exportados en JSON hacia **Wazuh SIEM**.
 - **Política 4 (DLP & Moderación de Contenido con DataFog Core):** Inspección de reportes de usuarios (`POST /api/v1/reporteRuta/{id_ruta}`) para bloquear y alertar comentarios con lenguaje obsceno o fuga de datos personales (PII), complementado con escaneo de secretos vía **Gitleaks**.
+- **Política 5 (Pagos Seguros y Notificaciones):** Cobro de anuncios con **Stripe Checkout** (los datos de tarjeta nunca tocan el backend), activación únicamente mediante webhook firmado, precios definidos solo en el servidor y correos transaccionales con **Resend** que nunca exponen ni bloquean el flujo principal.
 
 ---
 
@@ -32,7 +33,7 @@ Basado en el informe de ciberseguridad empresarial del proyecto **Smart Bussing*
 - **Protección contra Fuerza Bruta en Autenticación (`403 Forbidden` tras 5 intentos fallidos):**
   - Tras 5 intentos consecutivos con credenciales erróneas en `/api/v1/user/login`, la cuenta se bloquea temporalmente por 15 minutos respondiendo con **403 Forbidden** y generando una alerta de seguridad para Wazuh.
 - **Corrección de Endpoints que retornaban 200 sin cuerpo:**
-  - El endpoint `/api/v1/registrarLugar` (`POST`) valida la información y retorna un `ApiResponse` estructurado con estado **200 OK / 201 Created**.
+  - El registro de lugares ahora se hace con `POST /api/v1/anuncio/solicitud` (reemplaza a `/api/v1/registrarLugar`), que valida la información y retorna un `ApiResponse` estructurado con estado **201 Created**.
 
 ### B. Control de Tasa de Peticiones (`RateLimiterService` - HTTP 429)
 Implementación en memoria de ventana deslizante por dirección IP para evitar DoS, fuerza bruta y agotamiento de cuota de APIs externas (Mapbox):
@@ -65,6 +66,29 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 Referrer-Policy: strict-origin-when-cross-origin
 ```
 
+### F. Pagos con Stripe y Correos con Resend (Política 5)
+Flujo de publicidad pagada: solicitud pública → aprobación de un administrador → pago en Stripe → anuncio activo.
+
+| Paso | Endpoint | Acceso |
+|---|---|---|
+| Solicitud de anuncio | `POST /api/v1/anuncio/solicitud` | Público |
+| Aprobación (genera el link de pago) | `POST /api/v1/contrato/{id}/aprobar` | **Solo ADMIN** (`Authorization: Bearer <JWT>`) |
+| Confirmación de pago | `POST /api/v1/stripe/webhook` | Solo Stripe (firma `Stripe-Signature`) |
+
+**Controles de seguridad de pagos (Stripe):**
+- **Sin datos de tarjeta en el backend:** el cobro ocurre en la página hospedada de Stripe Checkout.
+- **Webhook firmado:** cada evento se verifica con HMAC-SHA256 usando `STRIPE_WEBHOOK_SECRET` (tolerancia de 5 min). Una firma inválida responde **HTTP 400** y no modifica nada. El redireccionamiento de "pago exitoso" **nunca** activa un contrato.
+- **Precios solo en el servidor:** el cliente elige el plan (`MENSUAL`, `TRIMESTRAL`, `ANUAL`); el monto se toma de variables de entorno, nunca de la petición.
+- **Idempotencia:** los eventos duplicados o concurrentes de Stripe no tienen efecto (cada transición es un `UPDATE ... WHERE estado = <esperado>`), y la creación del Checkout usa claves de idempotencia.
+- **Errores sanitizados (CWE-209):** si Stripe falla, el cliente recibe **HTTP 502** con un mensaje genérico; el detalle queda solo en el log (`event_type: "stripe_error"`). Sin configuración de Stripe, los endpoints responden **HTTP 503**.
+- **Llaves restringidas:** se recomienda una llave `rk_` con permiso solo para Checkout Sessions.
+
+**Controles de correo (Resend):**
+- Los correos se envían solo **después** de guardar en base de datos; un fallo de envío se registra como `event_type: "email_send_failed"` y **nunca** hace fallar la petición.
+- Las plantillas viven en Resend; el backend solo envía el alias y variables que siempre existen en la base de datos (sin datos de tarjeta ni secretos).
+
+**Secretos:** todas las llaves (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`) se leen exclusivamente de variables de entorno. **Gitleaks** detecta llaves de Stripe (`sk_`, `rk_`), secretos de webhook (`whsec_`) y llaves de Resend (`re_`) antes de que lleguen al repositorio.
+
 ---
 
 ## 3. Logs Estructurados para Wazuh
@@ -82,10 +106,12 @@ A través de `logback-spring.xml` y `LogstashEncoder`, cada evento incluye varia
 | `request_uri` | URI solicitada | `/api/v1/reporteRuta/2` |
 | `query_params` | Parámetros de consulta | `email=admin@test.com` |
 | `http_status` | Código HTTP resultante | `200`, `400`, `401`, `403`, `429`, `500` |
-| `event_type` | Tipo de evento | `security_alert`, `auth_failure`, `resource_forbidden`, `rate_limit_exceeded` |
+| `event_type` | Tipo de evento | `security_alert`, `auth_failure`, `resource_forbidden`, `rate_limit_exceeded`, `bad_request`, `stripe_error`, `email_send_failed` |
 | `threat_type` | Tipo de amenaza detectada | `SQL_INJECTION`, `PATH_TRAVERSAL`, `OBSCENE_CONTENT`, `DLP_PII_LEAK` |
 | `route_id` | Identificador de la ruta asociada al reporte | `2` |
 | `user_email` | Correo del usuario emisor del evento | `usuario@cetys.mx` |
+| `contrato_id` | Contrato asociado a un error de Stripe | `7` |
+| `lugar_id` | Lugar asociado a un fallo de envío de correo | `15` |
 | `message` | Mensaje descriptivo del evento | `Alerta de seguridad: Intento de ataque/violacion detectado...` |
 
 ---
@@ -233,6 +259,42 @@ Copia y pega las siguientes reglas dentro de `<group name="smartbussing,web,">` 
     <group>dlp,abuse,flood,</group>
   </rule>
 
+  <!-- 100112: Webhook de Stripe con firma inválida (posible evento de pago falsificado) -->
+  <rule id="100112" level="10">
+    <if_sid>100100</if_sid>
+    <field name="request_uri">^/api/v1/stripe/webhook$</field>
+    <field name="http_status">^400$</field>
+    <description>Smart Bussing ALERTA PAGOS: Webhook de Stripe con firma inválida desde IP $(json.client_ip) (posible evento de pago falsificado)</description>
+    <mitre>
+      <id>T1565</id>
+    </mitre>
+    <group>payments,stripe,attack,</group>
+  </rule>
+
+  <!-- 100113: Múltiples webhooks falsificados (3 en 5 minutos) -->
+  <rule id="100113" level="12" frequency="3" timeframe="300">
+    <if_matched_sid>100112</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Smart Bussing ALERTA CRÍTICA: Múltiples webhooks de Stripe con firma inválida desde IP $(json.client_ip)</description>
+    <group>payments,stripe,attack,flood,</group>
+  </rule>
+
+  <!-- 100114: Error del proveedor de pagos (Stripe) -->
+  <rule id="100114" level="7">
+    <if_sid>100100</if_sid>
+    <field name="event_type">^stripe_error$</field>
+    <description>Smart Bussing: Stripe rechazó la creación del pago del contrato $(json.contrato_id)</description>
+    <group>payments,stripe,</group>
+  </rule>
+
+  <!-- 100115: Fallo de envío de correo transaccional (Resend) -->
+  <rule id="100115" level="4">
+    <if_sid>100100</if_sid>
+    <field name="event_type">^email_send_failed$</field>
+    <description>Smart Bussing: Fallo al enviar correo transaccional (lugar $(json.lugar_id))</description>
+    <group>email,resend,</group>
+  </rule>
+
 </group>
 ```
 
@@ -271,6 +333,21 @@ Y pega los siguientes ejemplos generados por el backend para comprobar el match 
 {"@timestamp":"2026-11-03T18:30:00.000Z","level":"ERROR","logger_name":"buss.smartbussingapi.Reporte.DlpValidationService","client_ip":"192.168.1.95","http_method":"POST","request_uri":"/api/v1/reporteRuta/2","event_type":"security_alert","threat_type":"OBSCENE_CONTENT","route_id":"2","user_email":"usuario@cetys.mx","http_status":"400","message":"Alerta de seguridad: Intento de ataque/violacion detectado [OBSCENE_CONTENT] en reporte de ruta 2"}
 ```
 
+#### Prueba 6: Webhook de Stripe con firma inválida (Regla 100112 - Nivel 10)
+```json
+{"@timestamp":"2026-11-29T10:00:00.000Z","level":"WARN","logger_name":"buss.smartbussingapi.SecurityAuditFilter","client_ip":"203.0.113.10","http_method":"POST","request_uri":"/api/v1/stripe/webhook","event_type":"bad_request","http_status":"400","message":"Peticion con datos invalidos o malformados (HTTP 400)"}
+```
+
+#### Prueba 7: Error del proveedor de pagos (Regla 100114 - Nivel 7)
+```json
+{"@timestamp":"2026-11-29T10:05:00.000Z","level":"ERROR","logger_name":"buss.smartbussingapi.Stripe.StripeCheckoutService","event_type":"stripe_error","contrato_id":"7","message":"Stripe rechazo la creacion del checkout del contrato 7"}
+```
+
+#### Prueba 8: Fallo de envío de correo (Regla 100115 - Nivel 4)
+```json
+{"@timestamp":"2026-11-29T10:10:00.000Z","level":"ERROR","logger_name":"buss.smartbussingapi.Email.AnuncioEmailService","event_type":"email_send_failed","lugar_id":"15","message":"Fallo al enviar correos de la solicitud de anuncio 15"}
+```
+
 ---
 
 ## 6. Ejecución y Compilación del Proyecto
@@ -292,8 +369,113 @@ docker compose -f docker-compose-dlp.yml up -d
 ./mvnw test -Dtest="!*IntegrationTest,!SmartbussingApiApplicationTests"
 ```
 
+### Variables de Entorno de Pagos y Correos
+Ver `.env.example`. Sin `STRIPE_SECRET_KEY` los pagos quedan deshabilitados (HTTP 503); sin `RESEND_API_KEY` no se envían correos.
+```bash
+STRIPE_SECRET_KEY=rk_test_...          # llave restringida de Stripe (modo test)
+STRIPE_WEBHOOK_SECRET=whsec_...        # secreto del webhook (o el que imprime `stripe listen`)
+STRIPE_SUCCESS_URL=https://.../pago-exitoso?session_id={CHECKOUT_SESSION_ID}
+STRIPE_CANCEL_URL=https://.../pago-cancelado
+STRIPE_PRECIO_MENSUAL=49900            # centavos MXN, mínimo 1000
+STRIPE_PRECIO_TRIMESTRAL=129900
+STRIPE_PRECIO_ANUAL=449900
+RESEND_API_KEY=re_...
+RESEND_FROM="Smart Bussing <no-reply@tu-dominio.mx>"
+RESEND_TEAM_EMAIL=equipo@tu-dominio.mx
+```
+
 ### Ejecución en Desarrollo del Backend
 ```bash
 ./mvnw spring-boot:run
 ```
 Los logs se escribirán simultáneamente en consola y en `logs/smart-bussing.json`.
+
+---
+
+## 7. Guía de Stripe: Configuración en Local y en la Nube
+
+El backend solo **activa un contrato** cuando Stripe le envía el evento `checkout.session.completed` por webhook. Stripe únicamente puede llamar URLs **públicas con HTTPS**, por eso hay dos formas de recibir los eventos, cada una con su propio secreto `whsec_`:
+
+| | Local (tu computadora) | Nube (Render) |
+|---|---|---|
+| Quién entrega los eventos | La **Stripe CLI** (`stripe listen`) los recibe y los reenvía a `localhost:8080` | **Stripe** directamente a la URL pública |
+| `STRIPE_WEBHOOK_SECRET` | El `whsec_` que imprime `stripe listen` | El `whsec_` del destino creado en el Dashboard |
+| Disponible | Solo mientras `stripe listen` está abierto | Siempre |
+
+### Paso 1: Cuenta y llaves (una sola vez)
+1. Crea o abre tu cuenta en [dashboard.stripe.com](https://dashboard.stripe.com) y activa el **modo de prueba** (Test mode / Sandbox).
+2. Ve a **Developers → API keys** y crea una **llave restringida** (`rk_test_...`) con permiso de **escritura en Checkout Sessions** (o usa la secreta `sk_test_...` solo para pruebas).
+3. (Opcional) En **Settings → Branding** configura logo y colores; se muestran en la página de pago.
+4. Define los precios de los planes en centavos MXN (mínimo `1000` = $10.00).
+
+### Paso 2: Desarrollo local con la Stripe CLI
+```bash
+# 1. Instalar la CLI (Windows) y reabrir la terminal para actualizar el PATH
+winget install --id Stripe.StripeCli -e
+stripe --version
+
+# 2. Iniciar sesión (abre el navegador; la sesión queda en modo test)
+stripe login
+
+# 3. Con el backend corriendo en el puerto 8080, abrir el listener y dejarlo abierto
+stripe listen --events checkout.session.completed,checkout.session.expired \
+  --forward-to localhost:8080/api/v1/stripe/webhook
+```
+La CLI imprime:
+```
+> Ready! You are using Stripe API Version [2026-11-18.endive]. Your webhook signing secret is whsec_... (^C to quit)
+```
+4. Copia ese `whsec_...` en `STRIPE_WEBHOOK_SECRET` (junto con las demás variables del apartado anterior) y **reinicia el backend**.
+5. Verifica que la versión de la API sea **`2026-11-18.endive`** (la del SDK `stripe-java` 34.2.0). Si es otra, el backend no podrá leer los eventos y responderá 500.
+
+### Paso 3: Probar el flujo completo
+1. `POST /api/v1/anuncio/solicitud` con un `plan` → la respuesta trae `id_contrato`.
+2. `POST /api/v1/contrato/{id_contrato}/aprobar` con `Authorization: Bearer <token de un ADMIN>` → la respuesta trae `checkout_url` (también se envía por correo `payment_requested`).
+3. Abre `checkout_url` y paga con la tarjeta de prueba **`4242 4242 4242 4242`** (cualquier fecha futura y cualquier CVC).
+4. En la ventana de `stripe listen` debe aparecer:
+   ```
+   --> checkout.session.completed [evt_...]
+   <-- [200] POST http://localhost:8080/api/v1/stripe/webhook
+   ```
+5. En `logs/smart-bussing.json` aparece `Contrato N ACTIVO hasta ...` y se envía el correo de activación.
+
+Para volver a entregar un evento sin pagar de nuevo:
+```bash
+stripe events list --limit 5
+stripe events resend evt_XXXXXXXX
+```
+
+### Paso 4: Despliegue en la nube (Render)
+1. En **Render → tu servicio → Environment**, agrega todas las variables de entorno (Stripe, Resend, precios, base de datos, Mapbox, JWT). `STRIPE_SUCCESS_URL` y `STRIPE_CANCEL_URL` deben apuntar a páginas reales del frontend.
+2. En **Stripe Dashboard → Developers → Webhooks**, crea un destino de eventos con esta configuración:
+
+   | Opción | Valor |
+   |---|---|
+   | Event destination scope | **Your account** |
+   | Payload style | **Snapshot** |
+   | API version | **`2026-11-18.endive`** |
+   | Events | `checkout.session.completed` y `checkout.session.expired` |
+   | Destination type | **Webhook endpoint** |
+   | Endpoint URL | `https://<tu-servicio>.onrender.com/api/v1/stripe/webhook` |
+
+3. Abre el destino creado, revela el **Signing secret** (`whsec_...`) y guárdalo en Render como `STRIPE_WEBHOOK_SECRET`. Reinicia el servicio.
+4. Haz un pago de prueba y revisa en el destino de Stripe que las entregas respondan **200**.
+
+> **Plan gratuito de Render:** el servicio se duerme por inactividad; el primer webhook puede tardar ~30 s y Stripe lo reintentará. El backend es idempotente, así que los reintentos no duplican nada.
+
+### Paso 5: Pasar a producción (modo live)
+Los modos test y live están separados en Stripe:
+1. Activa tu cuenta de Stripe para cobros reales (datos de negocio y cuenta bancaria).
+2. Crea una **llave restringida live** (`rk_live_...`).
+3. Crea **otro** destino de webhook en modo live con la misma configuración del Paso 4; tendrá su propio `whsec_`.
+4. Actualiza en Render `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` con los valores live y reinicia.
+
+### Solución de problemas
+| Síntoma | Causa | Solución |
+|---|---|---|
+| El pago se completa pero el contrato sigue en `PENDIENTE_PAGO` | Ningún webhook llega al backend | Local: abre `stripe listen`. Nube: revisa la URL del destino en Stripe |
+| `stripe listen` muestra `[400]` | El `whsec_` del backend no coincide | Copia el `whsec_` correcto y reinicia el backend |
+| `[500]` en las entregas | Versión de la API distinta a `2026-11-18.endive` | Ajusta la versión del destino o de la cuenta |
+| `[503]` / aprobar responde 503 | Faltan `STRIPE_SECRET_KEY`, URLs o `STRIPE_WEBHOOK_SECRET` | Revisa las variables de entorno |
+| Aprobar responde `502` con "Keys for idempotent requests…" en el log | Reintento con parámetros distintos (ya corregido en el código) | Actualiza el backend y vuelve a aprobar |
+| El Dashboard rechaza la URL ("Invalid URL") | La URL no es pública (p. ej. `localhost` o un dominio sin TLD) | Usa `stripe listen` en local o la URL de Render |
