@@ -45,6 +45,7 @@ design decisions for **Smart Bussing API**.
 - [x] JWT authentication (Supabase + own tokens), endpoint access matrix, BCrypt passwords, `/user/me` (KAN-14 T1-T4, T7, T8, T16-T19).
 - [ ] Real-time bus telemetry ingestion (MQTT / WebSockets).
 - [ ] Push notification service for transit alerts.
+- [x] KAN-38: comments per route, public `GET /reporteRuta/ruta/{id}` + posting from the mobile app with the Bearer token (branches `feature/KAN-38-comentarios-ruta` / mobile `feature/KAN-38-comentarios`, not merged yet).
 
 ### Phase 4: Advertising
 - [x] Public advertising request endpoint (`POST /api/v1/anuncio/solicitud`) that registers Empresa contact data + logo and the advertised Lugar with photo links. Replaces `/registrarLugar`.
@@ -91,6 +92,7 @@ All sent through Resend after the DB commit; a send failure is logged (`email_se
 | GET | `/user`, `/user/{id}`, `/user/email` | User administration (ADMIN) |
 | GET | `/interesado` | Landing leads (ADMIN); `POST /interesado` stays public |
 | GET | `/reporteRuta` | Retrieves citizen reports and comments per route (author name only) |
+| GET | `/reporteRuta/ruta/{id_ruta}` | Public: comments of one route, newest first, as `{id_reporte_ruta, descripcion, likeRoute, autor}`; `[]` if none, 404 if the route doesn't exist |
 | POST | `/reporteRuta/{id_ruta}` | Creates a new incident report (any valid token; author = token) |
 | POST | `/parada` | Creates a new bus stop GeoJSON |
 | POST | `/anuncio/solicitud` | Public: submits an advertising request (Empresa contact + logo, Lugar + photo URLs, `plan`); creates a `PENDIENTE_APROBACION` contract |

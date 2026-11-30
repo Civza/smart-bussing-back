@@ -179,4 +179,44 @@ class ReporteRutaServiceTest {
 
         assertThrows(NotFoundException.class, () -> reporteRutaService.createNewReporteRuta(dto, 1, "test@test.com"));
     }
+
+    // KAN-38: comments of one route, as a light DTO (no route geometry, no author email)
+    @Test
+    void getComentariosByRuta_MapsToDtoInRepositoryOrder() {
+        Usuario ana = new Usuario();
+        ana.setNombre("Ana");
+        ReporteRuta nuevo = new ReporteRuta();
+        nuevo.setIdReporteRuta(9);
+        nuevo.setDescripcion("Pasó a tiempo");
+        nuevo.setLikeRoute(2);
+        nuevo.setUsuario(ana);
+        ReporteRuta viejo = new ReporteRuta();
+        viejo.setIdReporteRuta(4);
+        viejo.setDescripcion("Muy lleno");
+        when(rutaRepository.existsById(5)).thenReturn(true);
+        when(reporteRutaRepository.findByRutaIdRutaOrderByIdReporteRutaDesc(5)).thenReturn(List.of(nuevo, viejo));
+
+        List<ComentarioRutaDTO> result = reporteRutaService.getComentariosByRuta(5);
+
+        assertEquals(2, result.size());
+        assertEquals(new ComentarioRutaDTO(9, "Pasó a tiempo", 2, "Ana"), result.get(0));
+        // A comment whose author is gone must still render
+        assertEquals(new ComentarioRutaDTO(4, "Muy lleno", 0, null), result.get(1));
+    }
+
+    @Test
+    void getComentariosByRuta_ReturnsEmptyListWhenRouteHasNoComments() {
+        when(rutaRepository.existsById(5)).thenReturn(true);
+        when(reporteRutaRepository.findByRutaIdRutaOrderByIdReporteRutaDesc(5)).thenReturn(Collections.emptyList());
+
+        assertTrue(reporteRutaService.getComentariosByRuta(5).isEmpty());
+    }
+
+    @Test
+    void getComentariosByRuta_ThrowsNotFoundWhenRouteDoesNotExist() {
+        when(rutaRepository.existsById(99)).thenReturn(false);
+
+        assertThrows(NotFoundException.class, () -> reporteRutaService.getComentariosByRuta(99));
+        verify(reporteRutaRepository, never()).findByRutaIdRutaOrderByIdReporteRutaDesc(any());
+    }
 }

@@ -37,6 +37,26 @@ def test_profanity_is_obscene_content():
     assert body["violation_type"] == "OBSCENE_CONTENT"
 
 
+# better_profanity matches whole words only, so plurals and feminine forms must be in the list
+# ("Putos" was published as a comment while "puto" was blocked).
+@pytest.mark.parametrize("text", [
+    "Unidad llena: Putos",
+    "PENDEJOS los del camion",
+    "Unas pendejas",
+    "Son unos cabrones",
+    "Choferes culeros",
+    "Pinches camiones",
+    "Puras mierdas",
+    "Ya chingados",
+    "Malditos retrasos",
+    "Son unos idiotas",
+])
+def test_profanity_plurals_and_feminine_forms_are_obscene_content(text):
+    body = scan(text).json()
+    assert body["is_safe"] is False
+    assert body["violation_type"] == "OBSCENE_CONTENT"
+
+
 @pytest.mark.parametrize("text, entity, secret", [
     ("Llamen al 646 123 4567", "PHONE", "646 123 4567"),
     ("mi tel es +52 646 123 4567", "PHONE", "646 123 4567"),

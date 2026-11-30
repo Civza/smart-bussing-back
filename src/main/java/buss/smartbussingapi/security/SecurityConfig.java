@@ -57,7 +57,8 @@ public class SecurityConfig {
                         .requestMatchers(GET, API + "/ruta", API + "/ruta/*", API + "/ruta/coordenadas/*").permitAll()
                         .requestMatchers(GET, API + "/parada", API + "/parada/*").permitAll()
                         .requestMatchers(GET, API + "/lugar", API + "/lugar/*").permitAll()
-                        .requestMatchers(GET, API + "/reporteRuta", API + "/reporteRuta/*").permitAll()
+                        // "/*" matches one path segment only, so /reporteRuta/ruta/{id} needs its own entry (KAN-38)
+                        .requestMatchers(GET, API + "/reporteRuta", API + "/reporteRuta/*", API + "/reporteRuta/ruta/*").permitAll()
                         .requestMatchers(API + "/viaje", API + "/viaje/**").permitAll()
                         .requestMatchers(POST, API + "/interesado", API + "/anuncio/solicitud").permitAll()
                         // Called by Stripe, not by a user: no JWT. Authenticated by the Stripe-Signature HMAC instead.

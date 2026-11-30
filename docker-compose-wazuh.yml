@@ -1,0 +1,14 @@
+# Wazuh manager local para ver en vivo las alertas del backend (sin dashboard).
+# Lee logs/smart-bussing.json en solo lectura y aplica las reglas de wazuh/config/etc/rules/local_rules.xml.
+#   docker compose -f docker-compose-wazuh.yml up -d
+#   docker exec smart-bussing-wazuh tail -f /var/ossec/logs/alerts/alerts.json
+# Imagen ~2.9 GB; ~1 GB de RAM mientras corre. Arranca el backend desde esta carpeta para que logs/ exista.
+name: smart-bussing-wazuh
+services:
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.14.11
+    container_name: smart-bussing-wazuh
+    volumes:
+      # La imagen copia todo /wazuh-config-mount a /var/ossec al arrancar (ossec.conf, decoder y reglas).
+      - ./wazuh/config:/wazuh-config-mount:ro
+      - ./logs:/var/log/smartbussing:ro

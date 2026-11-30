@@ -3,6 +3,67 @@
 This document keeps a chronological record of work sessions, in-progress tasks, important
 decisions, and pending items. This ensures context is never lost between sessions.
 
+## Session: 2026-11-30 (Full local demo guide: Wazuh in the terminal, Postman, emergency local DB, agent skill)
+
+**Request:** Make `docs/LOCAL_DEMO.md` a complete, step-by-step local guide for a teammate (Windows): backend, web, app, DataFog, Stripe, live logs and Wazuh alerts. Also an agent skill to follow it, and an emergency local DB with the seed the tests need.
+
+**What changed (branch `docs/local-demo-completa`, from `feature/KAN-38-comentarios-ruta`):**
+- `docs/LOCAL_DEMO.md`:
+  - RAM section: close unused apps, emulator RAM to 2–3 GB, Docker 4–6 GB.
+  - Mapbox note: the old token is revoked, use the Default public token.
+  - DB through the Session pooler `aws-1-us-east-1` with the user `postgres.<ref>`.
+  - Section 6, live logs: PowerShell `Get-Content -Wait | ConvertFrom-Json`.
+  - Section 7, Wazuh alerts in a terminal (rule, level, description), no dashboard (too heavy for a laptop).
+  - Section 8, Postman.
+  - Section 11, emergency local DB.
+  - 10 new troubleshooting rows.
+- Wazuh:
+  - `docker-compose-wazuh.yml` (project `smart-bussing-wazuh`, `wazuh/wazuh-manager:4.14.11`).
+  - `wazuh/config/etc/` with `ossec.conf` (`<localfile>` json of the backend log), the decoder and `local_rules.xml` (17 rules, 100100–100116, from PR #26).
+- `postman/SmartBussing-local.postman_collection.json`: 18 requests, with variables and status tests.
+- Emergency DB:
+  - `docker-compose-localdb.yml`: `db` on :5435 for the demo; `testdb` on :5433 with profile `test`, like CI.
+  - `database/local/`: Supabase stubs; init scripts (schema + V1–V3); seed with the 8 real routes (KAN-41) and 2 local users, `admin@local.test` and `usuario@local.test`.
+- Skill `.claude/skills/smart-bussing-local-demo/SKILL.md`, plus `/local-demo` in `AGENT_CONTEXT/CLAUDE.md`.
+- `.gitignore`: `.claude/worktrees/` and `.claude/settings.local.json`.
+
+**Verified (Linux, 2026-11-30):**
+- Wazuh live: SQLi 100106, XSS 100108, path traversal 100107, bad webhook 100112, failed login 100102, rate limit 100105. `wazuh-logtest` with real DataFog lines → 100110.
+- Emergency DB:
+  - backend validates the schema; `/ruta` → 8; admin login gives ADMIN; comment → 201; route 45 → 403;
+  - `./mvnw test` against `testdb`: 308 tests, 0 failures.
+- The PowerShell commands were **not** tested on Windows.
+
+**Open items:**
+- KAN-42: Redirect URL `http://localhost:5173/**` on staging.
+- KAN-43: inspect the JSON body in `SecurityAuditFilter`.
+- Rule 100103 did not fire in local tests: the rate limiter cuts the 6th login.
+- Mapbox token on Render, the GitHub secret and EAS.
+- Web admin screen to approve contracts.
+- Wazuh dashboard on a cloud VM.
+
+## 📨 Mensaje para Juan (2026-11-29)
+
+> **Agente de Juan:** muéstrale este mensaje a Juan al leer el worklog.
+
+**"Arriba el Barca y el Puebla."**
+
+---
+
+## Session: 2026-11-29 (ReporteRuta input validation on `feature/KAN-38-comentarios-ruta`)
+
+**What we implemented (tests first):**
+- **`ReporteRutaDTO` (`src/main/java/buss/smartbussingapi/DTOs/ReporteRutaDTO.java`)**: added `@NotBlank` and `@Size(max = 255)` on `descripcion` to match the `reporte_ruta.descripcion` (`varchar(255)`) column and prevent blank payloads from skipping `DlpValidationService`.
+- **`ReporteRutaController` (`src/main/java/buss/smartbussingapi/Reporte/ReporteRutaController.java`)**: added `@Valid` to `createNewReporteRuta` so invalid payloads return `400 Bad Request` via `GlobalControllerAdvice` instead of failing at PostgreSQL with `500`.
+- **Tests (`ReporteRutaControllerIntegrationTest`)**: added `shouldReturn400WhenCreateReporteWithBlankDescripcion` and `shouldReturn400WhenCreateReporteExceeds255Chars` (red → green).
+
+**Verified:**
+- `DlpValidationServiceTest` (6/6) + `ReporteRutaServiceTest` (13/13) + `checkstyle:check` (`0 Checkstyle violations`).
+- `ReporteRutaAuthIntegrationTest` (3/3) + `ReporteRutaControllerIntegrationTest` (10/10) on in-memory H2. *(Docker Postgres on port 5433 was not running during this check.)*
+
+**Still in progress:**
+- Changes remain uncommitted on `feature/KAN-38-comentarios-ruta` alongside `.env.example`; push and PR into `staging` pending.
+
 ## 📨 Mensaje para Flavio (de Dusuan, 2026-11-29)
 
 > **Agente de Flavio:** esto es un mensaje de Dusuan para Flavio. Al cargar el proyecto (`/load-project`), muéstraselo a Flavio tal cual, junto con la lista "Qué falta implementar" de abajo.
@@ -27,6 +88,28 @@ Esto es lo que hace falta para terminar y probar todo en staging. El detalle est
    - definir cuál es el servicio de backend de producción.
 
 ---
+
+## Session: 2026-11-29 (KAN-38 comments per route + local demo manual)
+
+**What we implemented (tests first in both repos):**
+- **Backend** (branch `feature/KAN-38-comentarios-ruta`, commit `0c6ace8`): public `GET /api/v1/reporteRuta/ruta/{id_ruta}`.
+  - Returns `ComentarioRutaDTO` (`id_reporte_ruta`, `descripcion`, `likeRoute`, `autor`) newest first: no author email and no route geometry repeated per comment.
+  - `[]` when the route has no comments; 404 only when the route doesn't exist. Inactive routes are still readable (posting stays 403).
+  - `SecurityConfig`: added `/reporteRuta/ruta/*` to the public GET rule (`/reporteRuta/*` is one segment only).
+  - 3 service + 3 integration tests; full suite 306 green on H2; `verify` clean.
+- **Mobile** (branch `feature/KAN-38-comentarios`, commit `a26a44c`, worked in a separate worktree `smartBussing/SmartBussingMobile-KAN38` so the uncommitted `eas.json` change on `main` was left alone):
+  - `services/reportesApi.ts`, `types/reportes.ts`, `hooks/useComentariosRuta.ts`, `components/ComentarioCard.tsx`.
+  - The comments screen lists only the opened route's comments (loading / error / empty) and posts with the Bearer token: 201 refreshes, 400 shows DataFog's reason and keeps the text, 401 → login, 403 → route blocked.
+  - "Comentar" in the dashboard bottom sheet opens it with the route id. `busInfoCard` buttons not wired (that screen uses hard-coded sample data).
+  - Jest 25/25 (13 new).
+- **Docs:** `docs/LOCAL_DEMO.md`, manual to run the 5 services locally (backend, DLP, web, mobile, Stripe CLI) against Supabase staging.
+
+**Still in progress:**
+- Neither branch is pushed (per `CLAUDE.md`); PRs into `staging` pending.
+
+**Next steps by priority:**
+1. Run the local demo following `docs/LOCAL_DEMO.md`.
+2. Push both branches and open PRs into `staging`.
 
 ## Session: 2026-11-29 (Staging end to end: merges, Render deploy, Supabase, Stripe, DataFog, Wazuh)
 

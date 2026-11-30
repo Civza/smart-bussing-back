@@ -154,4 +154,93 @@ public class ReporteRutaControllerIntegrationTest {
                 .andExpect(status().is4xxClientError());
     }
 
+    // KAN-38: public list of one route's comments, newest first, light payload.
+    @Test
+    void shouldGetComentariosByRutaIdAnonymouslyNewestFirst() throws Exception {
+        Ruta ruta = rutaRepository.save(objectMapper.readValue("""
+                { "nombre_ruta": "Ruta Comentarios" }
+                """, Ruta.class));
+        Usuario usuario = usuarioRepository.save(objectMapper.readValue("""
+                { "email": "autor@test.com", "nombre": "Autor Test" }
+                """, Usuario.class));
+        guardarComentario(ruta, usuario, "Primero");
+        guardarComentario(ruta, usuario, "Segundo");
+
+        String body = mockMvc.perform(get("/api/v1/reporteRuta/ruta/" + ruta.getIdRuta()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.response.length()").value(2))
+                .andExpect(jsonPath("$.response[0].descripcion").value("Segundo"))
+                .andExpect(jsonPath("$.response[1].descripcion").value("Primero"))
+                .andExpect(jsonPath("$.response[0].autor").value("Autor Test"))
+                .andExpect(jsonPath("$.response[0].id_reporte_ruta").exists())
+                .andReturn().getResponse().getContentAsString();
+
+        // No PII and no route geometry repeated in every comment.
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("autor@test.com"));
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("password"));
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("coordenadas"));
+    }
+
+    @Test
+    void shouldReturnEmptyListWhenRouteHasNoComentarios() throws Exception {
+        Ruta ruta = rutaRepository.save(objectMapper.readValue("""
+                { "nombre_ruta": "Ruta Sin Comentarios" }
+                """, Ruta.class));
+
+        mockMvc.perform(get("/api/v1/reporteRuta/ruta/" + ruta.getIdRuta()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.response").isArray())
+                .andExpect(jsonPath("$.response.length()").value(0));
+    }
+
+    @Test
+    void shouldReturn404ForComentariosOfMissingRoute() throws Exception {
+        mockMvc.perform(get("/api/v1/reporteRuta/ruta/999999"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldReturn400WhenCreateReporteWithBlankDescripcion() throws Exception {
+        Ruta ruta = rutaRepository.save(objectMapper.readValue("""
+                { "nombre_ruta": "Ruta Validacion" }
+                """, Ruta.class));
+        Usuario usuario = usuarioRepository.save(objectMapper.readValue("""
+                { "email": "val@test.com", "nombre": "Val User" }
+                """, Usuario.class));
+
+        mockMvc.perform(post("/api/v1/reporteRuta/" + ruta.getIdRuta())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenService.issueToken(usuario))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "descripcion": "   " }
+                                """))
+                .andExpect(status().isBadRequest());
+        org.junit.jupiter.api.Assertions.assertEquals(0, reporteRutaRepository.count());
+    }
+
+    @Test
+    void shouldReturn400WhenCreateReporteExceeds255Chars() throws Exception {
+        Ruta ruta = rutaRepository.save(objectMapper.readValue("""
+                { "nombre_ruta": "Ruta Largo" }
+                """, Ruta.class));
+        Usuario usuario = usuarioRepository.save(objectMapper.readValue("""
+                { "email": "long@test.com", "nombre": "Long User" }
+                """, Usuario.class));
+
+        String overLimit = "a".repeat(256);
+        mockMvc.perform(post("/api/v1/reporteRuta/" + ruta.getIdRuta())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenService.issueToken(usuario))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descripcion\":\"" + overLimit + "\"}"))
+                .andExpect(status().isBadRequest());
+        org.junit.jupiter.api.Assertions.assertEquals(0, reporteRutaRepository.count());
+    }
+
+    private void guardarComentario(Ruta ruta, Usuario usuario, String descripcion) {
+        ReporteRuta reporte = new ReporteRuta();
+        reporte.setDescripcion(descripcion);
+        reporte.setRuta(ruta);
+        reporte.setUsuario(usuario);
+        reporteRutaRepository.save(reporte);
+    }
 }

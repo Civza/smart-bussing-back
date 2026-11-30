@@ -1,0 +1,35 @@
+# EMERGENCIA: base de datos local cuando Supabase staging no está disponible (pausada, sin credenciales, sin red).
+# Schema del repo + migraciones V1..V3 + 8 rutas reales + 2 usuarios de prueba. Ver docs/LOCAL_DEMO.md, sección 11.
+#   docker compose -f docker-compose-localdb.yml up -d
+#   (empezar de cero: docker compose -f docker-compose-localdb.yml down -v)
+name: smart-bussing-localdb
+services:
+  db:
+    image: postgres:17-alpine   # 17: igual que Supabase; el seed de rutas requiere psql 17
+    container_name: smart-bussing-localdb
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5435:5432"
+    volumes:
+      - ./database:/database:ro
+      - ./database/local/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - localdb-data:/var/lib/postgresql/data
+  # Solo para ./mvnw test (perfil test). Arráncala con: docker compose -f docker-compose-localdb.yml --profile test up -d testdb
+  testdb:
+    image: postgres:17-alpine
+    container_name: smart-bussing-testdb
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: smartbusser
+      POSTGRES_PASSWORD: bussword
+      POSTGRES_DB: smartbuss_test
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./database:/database:ro
+      - ./database/local/init-test.sql:/docker-entrypoint-initdb.d/init.sql:ro
+volumes:
+  localdb-data:

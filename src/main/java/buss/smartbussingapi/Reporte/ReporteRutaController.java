@@ -2,6 +2,7 @@ package buss.smartbussingapi.Reporte;
 
 import buss.smartbussingapi.DTOs.ReporteRutaDTO;
 import buss.smartbussingapi.commons.ApiResponse;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -55,11 +56,17 @@ public class ReporteRutaController {
         );
     }
 
+    @GetMapping("/ruta/{id_ruta}")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<List<ComentarioRutaDTO>> getComentariosByRuta(@PathVariable("id_ruta") int idRuta) {
+        return new ApiResponse<>("Route comments retrieved", reporteRutaService.getComentariosByRuta(idRuta), null);
+    }
+
     @PostMapping("/{id_ruta}")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ReporteRuta> createNewReporteRuta(
             @PathVariable("id_ruta") Integer idRuta,
-            @RequestBody ReporteRutaDTO reporteRutaDTO,
+            @Valid @RequestBody ReporteRutaDTO reporteRutaDTO,
             // KAN-22: the author is whoever the verified token says, never a request parameter
             @AuthenticationPrincipal(expression = "claims['email']") String email
     ) {
