@@ -11,10 +11,9 @@
             <fileNamePattern>logs/smart-bussing-%d{yyyy-MM-dd}.json</fileNamePattern>
             <maxHistory>7</maxHistory>
         </rollingPolicy>
-        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-            <!-- Incluye MDC (variables contextuales) automáticamente en el JSON -->
-            <includeMdcKeyName>*</includeMdcKeyName>
-        </encoder>
+        <!-- LogstashEncoder incluye todo el MDC (event_type, threat_type, client_ip...) por defecto.
+             No usar includeMdcKeyName: no acepta comodines y con "*" solo incluia una clave literal "*". -->
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder"/>
     </appender>
 
     <root level="INFO">

@@ -41,6 +41,18 @@ docker run -p 8000:8000 smart-bussing-dlp
 
 ---
 
+## Pruebas automatizadas
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests
+```
+Cubren el contrato que consume `DlpValidationService` (Spring): groserias → `OBSCENE_CONTENT`,
+telefono/correo/tarjeta → `DLP_PII_LEAK` sin devolver el dato, y 503 si DataFog falla (el backend
+aplica entonces su filtro local).
+
+---
+
 ## 4. Prueba del Endpoint de Escaneo
 
 ```bash
