@@ -1,2 +1,10 @@
 config:
   azure-native:location: westus
+  smart-bussing-infra-azure:dbName: smartbussing
+  smart-bussing-infra-azure:dbAdminUsername: smartbusser
+  smart-bussing-infra-azure:dbAdminPassword:
+    secure: AAABACU7iTxqVgyTClVvu+IyMCoZvilR2BxayjOpzP7QWoMIwk4vqAGxstTlbQ==
+  smart-bussing-infra-azure:mapboxToken:
+    secure: AAABAKpMNo0+qSSevk/yKPbyPDCZT0kvsyQVQE9f2IN4Cqt+1FmqYrIimc3qI7aZDjvc95Mri8MdEl5IT7xDA0Phucc5tfnvhvw69RW7MgtkMakQjVMYs1kBOjHBzGqLN6lMIT1MlTWb5k+aYgpUkbAXJuDy15A6
+  smart-bussing-infra-azure:staticWebAppLocation: westus
+  smart-bussing-infra-azure:dbLocation: mexicocentral
